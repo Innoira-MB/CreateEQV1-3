@@ -1,0 +1,67 @@
+import React from "react";
+import "@/index.css";
+import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { LayoutTemplate, Image, Calendar, BarChart3, Lightbulb, Settings } from "lucide-react";
+import { Toaster } from "sonner";
+import { AuthProvider } from "@/context/AuthContext";
+import ProtectedRoute from "@/components/ProtectedRoute";
+import AppShell from "@/components/AppShell";
+import AuthCallback from "@/components/AuthCallback";
+
+import Home from "@/pages/Home";
+import Login from "@/pages/Login";
+import Dashboard from "@/pages/Dashboard";
+import ExpressMode from "@/pages/ExpressMode";
+import CampaignStudio from "@/pages/CampaignStudio";
+import Projects from "@/pages/Projects";
+import ProjectView from "@/pages/ProjectView";
+import BrandKits from "@/pages/BrandKits";
+import ComingSoon from "@/pages/ComingSoon";
+
+const shell = (el) => (
+  <ProtectedRoute>
+    <AppShell>{el}</AppShell>
+  </ProtectedRoute>
+);
+
+function AppRouter() {
+  const location = useLocation();
+  // Emergent OAuth: handle session_id fragment before any routing
+  if (location.hash?.includes("session_id=")) {
+    return <AuthCallback />;
+  }
+  return (
+    <Routes>
+      <Route path="/" element={<Home />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/dashboard" element={shell(<Dashboard />)} />
+      <Route path="/create" element={shell(<ExpressMode />)} />
+      <Route path="/campaign-studio" element={shell(<CampaignStudio />)} />
+      <Route path="/projects" element={shell(<Projects />)} />
+      <Route path="/projects/:id" element={shell(<ProjectView />)} />
+      <Route path="/brand-kits" element={shell(<BrandKits />)} />
+      <Route path="/templates" element={shell(<ComingSoon title="Templates" description="Industry-ready, content-aware templates for SaaS, banking, recruitment, luxury and more — coming soon." icon={LayoutTemplate} features={["SaaS", "Banking", "Recruitment", "Luxury", "Editorial"]} />)} />
+      <Route path="/assets" element={shell(<ComingSoon title="Asset Library" description="Store logos, product images, generated visuals and campaign assets with folders and tags." icon={Image} features={["Folders", "Tags", "Search", "Generated images"]} />)} />
+      <Route path="/calendar" element={shell(<ComingSoon title="Content Calendar" description="Plan, schedule and publish across every platform from one calendar." icon={Calendar} features={["Monthly", "Weekly", "Scheduling"]} />)} />
+      <Route path="/analytics" element={shell(<ComingSoon title="Analytics" description="Track impressions, engagement and winning patterns once your accounts are connected." icon={BarChart3} features={["Engagement", "Reach", "Winning patterns"]} />)} />
+      <Route path="/ideas" element={shell(<ComingSoon title="Inspirations & Ideas" description="Generate content ideas and 30-day content plans tailored to your industry." icon={Lightbulb} features={["Idea engine", "30-day plan"]} />)} />
+      <Route path="/settings" element={shell(<ComingSoon title="Settings" description="Workspace, team, billing and integration settings." icon={Settings} features={["Workspace", "Billing", "Team"]} />)} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+function App() {
+  return (
+    <div className="App">
+      <BrowserRouter>
+        <AuthProvider>
+          <AppRouter />
+          <Toaster position="top-center" richColors />
+        </AuthProvider>
+      </BrowserRouter>
+    </div>
+  );
+}
+
+export default App;

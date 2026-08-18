@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="5" time="13.105" timestamp="2026-08-18T08:07:05.105934+00:00" hostname="agent-env-cab1d50b-8d7e-4ae8-a3b7-1e442dc533db"><testcase classname="tests.test_ai_generation.TestSlideAndWriting" name="test_slide_regenerate" time="1.925" /><testcase classname="tests.test_ai_generation.TestExpressGenerate" name="test_carousel_generate" time="11.837"><failure message="assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code">tests/test_ai_generation.py:51: in test_carousel_generate
+    assert r2.status_code == 200
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</failure></testcase><testcase classname="tests.test_ai_generation.TestSlideAndWriting" name="test_writing_command_shorten" time="0.906" /><testcase classname="tests.test_ai_generation.TestExpressGenerate" name="test_post_generate" time="0.143"><failure message="AssertionError: {&quot;detail&quot;:&quot;Invalid session&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code">tests/test_ai_generation.py:65: in test_post_generate
+    assert r.status_code == 200, r.text[:500]
+E   AssertionError: {"detail":"Invalid session"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</failure></testcase><testcase classname="tests.test_ai_generation.TestCampaignGenerate" name="test_campaign_multi_platform" time="0.112"><failure message="AssertionError: {&quot;detail&quot;:&quot;Invalid session&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code">tests/test_ai_generation.py:84: in test_campaign_multi_platform
+    assert r.status_code == 200, r.text[:500]
+E   AssertionError: {"detail":"Invalid session"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</failure></testcase></testsuite></testsuites>

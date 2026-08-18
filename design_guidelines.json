@@ -1,0 +1,120 @@
+{
+  "brand_identity": {
+    "app_name": "CreateEQ",
+    "suite_name": "Innoira Agentic Suite",
+    "tagline": "One Idea. Every Platform.",
+    "mission": "From brief to publish-ready social campaign across LinkedIn carousels, Instagram posts, X threads, and video scripts in under 10 minutes.",
+    "design_tone": "Enterprise-ready, polished, human, spacious, modern, creative. Content-first (user carousels & posts are the hero, not generic AI clichés)."
+  },
+  "typography": {
+    "headline_font": "Outfit, Plus Jakarta Sans, sans-serif",
+    "body_font": "Inter, system-ui, sans-serif",
+    "mono_font": "JetBrains Mono, monospace",
+    "hierarchy": {
+      "h1_hero": "text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.1]",
+      "h2_section": "text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 dark:text-white",
+      "h3_subsection": "text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 dark:text-slate-100",
+      "h4_card": "text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100",
+      "body_primary": "text-base font-normal leading-relaxed text-slate-600 dark:text-slate-300",
+      "body_secondary": "text-sm font-normal leading-normal text-slate-500 dark:text-slate-400",
+      "overline_label": "text-xs font-semibold uppercase tracking-[0.18em] text-[#3196EF]"
+    }
+  },
+  "colors": {
+    "palette": {
+      "deep_navy": "#00193E",
+      "azure": "#3196EF",
+      "vivid_blue": "#4B7BF1",
+      "indigo": "#6660F4",
+      "violet": "#8047F7",
+      "pure_white": "#FFFFFF",
+      "off_white": "#F8FAFC",
+      "slate_50": "#F8FAFC",
+      "slate_100": "#F1F5F9",
+      "slate_200": "#E2E8F0",
+      "slate_700": "#334155",
+      "slate_800": "#1E293B",
+      "slate_900": "#0F172A"
+    },
+    "application_rules": {
+      "primary_brand_accent": "#3196EF (Azure) and #4B7BF1 (Vivid Blue) for CTAs and status highlights",
+      "hero_header_backgrounds": "Deep Navy (#00193E) or crisp Off-White (#F8FAFC) depending on view context",
+      "card_surfaces": "Pure White (#FFFFFF) with subtle 1px border (#E2E8F0) and soft shadow in light mode; Slate-900 (#0F172A) with 1px border (#334155) in dark mode",
+      "anti_purple_rule": "Violet (#8047F7) is strictly limited to agentic status badges and highlight tags (< 5% of UI area). Avoid overall purple tinting."
+    }
+  },
+  "visual_enhancers": {
+    "borders": "1px solid #E2E8F0 in light theme, 1px solid #334155 in dark theme",
+    "shadows": {
+      "subtle": "0 1px 3px 0 rgba(0, 25, 62, 0.05), 0 1px 2px -1px rgba(0, 25, 62, 0.05)",
+      "card_hover": "0 10px 25px -5px rgba(0, 25, 62, 0.08), 0 8px 10px -6px rgba(0, 25, 62, 0.04)"
+    },
+    "glassmorphism": "Controlled use only on floating headers: backdrop-blur-md bg-white/80 dark:bg-[#00193E]/80 border-b border-slate-200/60 dark:border-slate-800/60",
+    "textures": "Subtle dot matrix grid background on campaign studio canvas (bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:16px_16px])"
+  },
+  "component_path": {
+    "base": "/app/frontend/src/components/ui",
+    "available_primitives": [
+      "accordion.jsx", "alert.jsx", "alert-dialog.jsx", "avatar.jsx", "badge.jsx",
+      "button.jsx", "calendar.jsx", "card.jsx", "carousel.jsx", "checkbox.jsx",
+      "dialog.jsx", "dropdown-menu.jsx", "input.jsx", "progress.jsx", "scroll-area.jsx",
+      "select.jsx", "sheet.jsx", "skeleton.jsx", "slider.jsx", "sonner.jsx",
+      "switch.jsx", "table.jsx", "tabs.jsx", "textarea.jsx", "tooltip.jsx"
+    ]
+  },
+  "grids": {
+    "marketing_bento": "grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8",
+    "dashboard_grid": "grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-5",
+    "carousel_slide_deck": "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6",
+    "campaign_pipeline": "flex flex-col lg:flex-row gap-4 items-stretch overflow-x-auto pb-4"
+  },
+  "layouts": {
+    "public_homepage": "Full width with header nav (fixed z-50), Hero Section, One Brief -> Campaign demo, Express -> Designer mode transition, How It Works, Live Interactive Carousel Viewer, Pricing, FAQ, Footer",
+    "app_shell": "Sidebar navigation (Home, Create, Projects, Campaigns, Templates, Brand Kits, Assets, Calendar, Analytics, Settings), Topbar with workspace context & user profile, main scrollable stage",
+    "express_wizard": "5-step wizard with visual progression indicator: Step 1 Idea/URL/Doc -> Step 2 Goal -> Step 3 Platform selection -> Step 4 Brand Kit -> Step 5 Magic Generate",
+    "campaign_studio": "9-stage Agentic Pipeline progress bar (BRIEF -> STRATEGY -> STORY -> COPY -> CREATIVE DIRECTION -> DESIGN -> BRAND -> PLATFORM ADAPTATION -> REVIEW -> PUBLISH) with multi-asset inspector, slide editor, and export triggers"
+  },
+  "motion": {
+    "framer_motion_patterns": {
+      "card_entrance": "{ initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.3 } }",
+      "carousel_slide_transition": "{ initial: { scale: 0.96, opacity: 0 }, animate: { scale: 1, opacity: 1 }, exit: { scale: 0.96, opacity: 0 } }",
+      "agent_step_pulse": "animate-pulse on active pipeline node with glowing halo rings"
+    }
+  },
+  "accessibility": {
+    "data_testid_requirement": "EVERY interactive element (button, tab, input, link, card trigger, dropdown item) MUST contain a descriptive kebab-case data-testid (e.g., data-testid='express-mode-generate-btn')",
+    "contrast": "Text over backgrounds MUST pass minimum WCAG AA 4.5:1 ratio. Text colors over dark blue hero must be pure white (#FFFFFF) or high contrast slate-200.",
+    "keyboard_navigation": "Full focus states with ring-2 ring-[#3196EF] ring-offset-2"
+  },
+  "media": {
+    "carousel_aspect_ratios": {
+      "linkedin_carousel": "aspect-square (1:1) or aspect-[4/5] vertical",
+      "instagram_post": "aspect-square (1:1) or aspect-[4/5]",
+      "x_thread_card": "aspect-[16/9] horizontal"
+    }
+  },
+  "3d_libraries": {
+    "preferred": "Framer Motion 2.5D visual cards and canvas preview transformation",
+    "canvas_effects": "Interactive SVG connections for agentic pipeline pipeline mapping"
+  },
+  "image_urls": {
+    "hero_workspace": "https://images.unsplash.com/photo-1519408469771-2586093c3f14?crop=entropy&cs=srgb&fm=jpg&q=85",
+    "content_creator_studio": "https://images.unsplash.com/photo-1673767298248-b128f17f89af?crop=entropy&cs=srgb&fm=jpg&q=85",
+    "podcast_studio_setup": "https://images.pexels.com/photos/5083605/pexels-photo-5083605.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+    "camera_workstation": "https://images.unsplash.com/photo-1585974738771-84483dd9f89f?crop=entropy&cs=srgb&fm=jpg&q=85"
+  },
+  "instructions_to_main_agent": [
+    "1. Build a high-performance, responsive React application supporting both public marketing pages and authenticated SaaS workspace views.",
+    "2. Implement Google Auth mock login / workspace toggle so user can seamlessly switch between public marketing homepage and dashboard studio.",
+    "3. Highlight 'One Brief -> Complete Campaign' and 'Express Mode -> Designer Mode' as key features with rich interactive preview controls.",
+    "4. Construct the 9-stage Agentic Pipeline in Campaign Studio with interactive step inspection, copy tweaking, image swap, brand applying, and multi-platform preview (LinkedIn, Instagram, X/Twitter, Video script).",
+    "5. Include full projects list/grid, brand kit editor (logo, colors, typography, tone of voice), template picker, content calendar, analytics board, and settings.",
+    "6. Ensure all interactive components have proper data-testid attributes for automated verification."
+  ],
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": {
+    "avoid_ai_slop": "Do NOT default to dark purple gradients, generic robot emojis (🤖), or bloated floating circles. Maintain sleek enterprise design language with clear white/dark contrast.",
+    "component_reuse": "Use existing shadcn/ui JS components located at /app/frontend/src/components/ui/ like button.jsx, dialog.jsx, card.jsx, tabs.jsx, sheet.jsx, dropdown-menu.jsx, input.jsx, select.jsx, sonner.jsx.",
+    "toasts": "Use sonner for notifications via import { toast } from 'sonner'. Ensure <Toaster /> is rendered in app layout.",
+    "data_testid": "Include data-testid on all key interactive elements."
+  }
+}
