@@ -15,6 +15,8 @@ from datetime import datetime, timezone, timedelta
 
 import ai_service
 import storage
+import templateeq
+import asyncio
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -30,6 +32,12 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 logger = logging.getLogger("createeq")
 
 EMERGENT_AUTH_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
+ADMIN_EMAILS = [e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()]
+
+
+def _is_admin_email(email: str) -> bool:
+    e = (email or "").lower()
+    return e in ADMIN_EMAILS or e.endswith("@createeq.test")
 
 
 def now_utc():
@@ -46,6 +54,7 @@ class User(BaseModel):
     email: str
     name: str
     picture: Optional[str] = None
+    is_admin: bool = False
 
 
 class BrandKit(BaseModel):
@@ -151,6 +160,7 @@ async def get_current_user(request: Request) -> User:
     user_doc = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
     if not user_doc:
         raise HTTPException(status_code=401, detail="User not found")
+    user_doc["is_admin"] = bool(user_doc.get("is_admin")) or _is_admin_email(user_doc.get("email", ""))
     return User(**user_doc)
 
 
@@ -182,6 +192,7 @@ async def create_session(request: Request, response: Response):
             "email": email,
             "name": data.get("name", ""),
             "picture": data.get("picture", ""),
+            "is_admin": _is_admin_email(email),
             "created_at": iso(now_utc()),
         })
 
@@ -204,6 +215,46 @@ async def create_session(request: Request, response: Response):
 @api_router.get("/auth/me", response_model=User)
 async def auth_me(user: User = Depends(get_current_user)):
     return user
+
+
+async def require_admin(user: User = Depends(get_current_user)) -> User:
+    if not (user.is_admin or _is_admin_email(user.email)):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return user
+
+
+class TemplateActionInput(BaseModel):
+    brand_id: Optional[str] = None
+
+
+class GenerateSimilarInput(BaseModel):
+    brand_id: Optional[str] = None
+    modes: List[str] = ["Minimal", "Premium", "Bold", "Editorial"]
+
+
+class TemplateGenerateInput(BaseModel):
+    industry: str
+    subindustry: Optional[str] = ""
+    topic: str
+    campaign_goal: str = "Awareness"
+    audience: Optional[str] = ""
+    platform: str = "LinkedIn"
+    format: str = "Carousel"
+    style: Optional[str] = ""
+    slides: int = 7
+    language: str = "en"
+    cta: Optional[str] = ""
+    brand_id: Optional[str] = None
+    brief: Optional[str] = ""
+
+
+class AdminTemplatePatch(BaseModel):
+    status: Optional[str] = None
+    priority: Optional[str] = None
+    name: Optional[str] = None
+    isPremium: Optional[bool] = None
+    licenseSource: Optional[str] = None
+    pages: Optional[List[dict]] = None
 
 
 @api_router.post("/auth/logout")
@@ -588,6 +639,328 @@ async def stats(user: User = Depends(get_current_user)):
     return {"projects": projects, "campaigns": campaigns, "brands": brands, "generations": generations}
 
 
+# ---------------- TemplateEQ ----------------
+async def _track(user_id: str, event: str, meta: dict | None = None):
+    try:
+        await db.usage_events.insert_one({
+            "id": f"evt_{uuid.uuid4().hex[:10]}", "user_id": user_id, "event": event,
+            "meta": meta or {}, "created_at": iso(now_utc())})
+    except Exception:
+        pass
+
+
+async def seed_templateeq():
+    """Idempotent import of the 400-template catalogue. Never overwrites admin edits."""
+    try:
+        seed = templateeq.load_seed()
+    except Exception as e:
+        logger.error(f"TemplateEQ seed load failed: {e}")
+        return
+    # Industries
+    industries = {}
+    for t in seed["templates"]:
+        industries.setdefault(t["industry"], templateeq.slugify(t["industry"]))
+    for i, (name, slug) in enumerate(industries.items()):
+        await db.industries.update_one(
+            {"slug": slug},
+            {"$setOnInsert": {"id": f"ind_{slug}", "name": name, "slug": slug,
+                              "code": slug[:4].upper(), "sortOrder": i, "isActive": True}},
+            upsert=True)
+    # Templates (insert-only; preserves any admin changes)
+    inserted = 0
+    for t in seed["templates"]:
+        exists = await db.templates.find_one({"templateId": t["templateId"]}, {"_id": 1})
+        if exists:
+            continue
+        is_p1 = t.get("priority") == "P1"
+        pages = templateeq.build_master_pages(t)
+        doc = dict(t)
+        doc["id"] = f"tpl_{templateeq.slugify(t['templateId'])}"
+        doc["industrySlug"] = templateeq.slugify(t["industry"])
+        doc["pages"] = pages
+        doc["lifecycleStatus"] = templateeq.STATUS_PUBLISHED if is_p1 else templateeq.STATUS_IN_DESIGN
+        doc["qaApproved"] = bool(is_p1)
+        doc["isPremium"] = t.get("priority") == "P2"
+        doc["useCount"] = 0
+        doc["createdAt"] = iso(now_utc())
+        doc["updatedAt"] = iso(now_utc())
+        await db.templates.insert_one(doc)
+        inserted += 1
+    total = await db.templates.count_documents({})
+    published = await db.templates.count_documents({"lifecycleStatus": templateeq.STATUS_PUBLISHED})
+    logger.info(f"TemplateEQ seed: +{inserted} new, {total} total, {published} published")
+
+
+def _template_card(t: dict) -> dict:
+    pages = t.get("pages") or []
+    preview = [{"headline": p.get("headline"), "body": p.get("body"), "purpose": p.get("purpose"),
+                "cta": p.get("cta"), "layoutType": p.get("layoutType")} for p in pages[:5]]
+    return {
+        "id": t["id"], "templateId": t["templateId"], "name": t["name"], "slug": t["slug"],
+        "industry": t["industry"], "subindustry": t.get("subindustry"), "campaignGoal": t.get("campaignGoal"),
+        "funnelStage": t.get("funnelStage"), "format": t.get("format"), "platforms": t.get("platforms", []),
+        "slides": t.get("slides"), "style": t.get("style"), "useCase": t.get("useCase"),
+        "defaultCTA": t.get("defaultCTA"), "variationModes": t.get("variationModes", []),
+        "language": (t.get("localization") or {}).get("default", "en"), "isPremium": t.get("isPremium", False),
+        "lifecycleStatus": t.get("lifecycleStatus"), "priority": t.get("priority"),
+        "licenseSource": t.get("licenseSource"), "useCount": t.get("useCount", 0),
+        "preview": preview,
+    }
+
+
+@api_router.get("/templates/meta/filters")
+async def template_filters(user: User = Depends(get_current_user)):
+    q = {"lifecycleStatus": templateeq.STATUS_PUBLISHED}
+    inds = await db.templates.distinct("industry", q)
+    goals = await db.templates.distinct("campaignGoal", q)
+    formats = await db.templates.distinct("format", q)
+    styles = await db.templates.distinct("style", q)
+    funnels = await db.templates.distinct("funnelStage", q)
+    plats = await db.templates.distinct("platforms", q)
+    return {"industries": sorted(inds), "goals": sorted(goals), "formats": sorted(formats),
+            "styles": sorted(styles), "funnelStages": sorted(funnels), "platforms": sorted(plats)}
+
+
+@api_router.get("/templates")
+async def list_templates(
+    user: User = Depends(get_current_user),
+    q: Optional[str] = Query(None), industry: Optional[str] = Query(None),
+    goal: Optional[str] = Query(None), funnelStage: Optional[str] = Query(None),
+    format: Optional[str] = Query(None), platform: Optional[str] = Query(None),
+    style: Optional[str] = Query(None), saved: Optional[bool] = Query(False),
+    sort: str = Query("recommended"), page: int = Query(1), page_size: int = Query(24),
+):
+    query = {"lifecycleStatus": templateeq.STATUS_PUBLISHED}
+    if industry: query["industry"] = industry
+    if goal: query["campaignGoal"] = goal
+    if funnelStage: query["funnelStage"] = funnelStage
+    if format: query["format"] = format
+    if platform: query["platforms"] = platform
+    if style: query["style"] = style
+    if q:
+        query["$or"] = [{"name": {"$regex": q, "$options": "i"}},
+                        {"useCase": {"$regex": q, "$options": "i"}},
+                        {"industry": {"$regex": q, "$options": "i"}},
+                        {"subindustry": {"$regex": q, "$options": "i"}},
+                        {"style": {"$regex": q, "$options": "i"}}]
+    fav_ids = set()
+    if saved:
+        favs = await db.favorites.find({"user_id": user.user_id}, {"_id": 0, "template_id": 1}).to_list(1000)
+        fav_ids = {f["template_id"] for f in favs}
+        query["id"] = {"$in": list(fav_ids)}
+    total = await db.templates.count_documents(query)
+    sort_field = {"popular": ("useCount", -1), "new": ("createdAt", -1)}.get(sort, ("priority", 1))
+    cursor = db.templates.find(query, {"_id": 0}).sort([sort_field]).skip((page - 1) * page_size).limit(page_size)
+    docs = await cursor.to_list(page_size)
+    if not fav_ids:
+        favs = await db.favorites.find({"user_id": user.user_id}, {"_id": 0, "template_id": 1}).to_list(1000)
+        fav_ids = {f["template_id"] for f in favs}
+    cards = []
+    for d in docs:
+        c = _template_card(d)
+        c["favorited"] = c["id"] in fav_ids
+        cards.append(c)
+    return {"total": total, "page": page, "page_size": page_size, "templates": cards}
+
+
+@api_router.get("/templates/{id_or_slug}")
+async def get_template(id_or_slug: str, user: User = Depends(get_current_user)):
+    is_admin = user.is_admin or _is_admin_email(user.email)
+    t = await db.templates.find_one({"$or": [{"id": id_or_slug}, {"slug": id_or_slug}, {"templateId": id_or_slug}]}, {"_id": 0})
+    if not t:
+        raise HTTPException(status_code=404, detail="Template not found")
+    if t.get("lifecycleStatus") != templateeq.STATUS_PUBLISHED and not is_admin:
+        raise HTTPException(status_code=404, detail="Template not found")
+    await _track(user.user_id, "template_preview", {"templateId": t["templateId"]})
+    fav = await db.favorites.find_one({"user_id": user.user_id, "template_id": t["id"]}, {"_id": 1})
+    t["favorited"] = bool(fav)
+    return t
+
+
+async def _get_published_template(id_or_slug: str, user: User) -> dict:
+    is_admin = user.is_admin or _is_admin_email(user.email)
+    t = await db.templates.find_one({"$or": [{"id": id_or_slug}, {"slug": id_or_slug}, {"templateId": id_or_slug}]}, {"_id": 0})
+    if not t or (t.get("lifecycleStatus") != templateeq.STATUS_PUBLISHED and not is_admin):
+        raise HTTPException(status_code=404, detail="Template not found")
+    return t
+
+
+def _kind_from_format(fmt: str) -> str:
+    return "post" if (fmt or "").lower() == "single post" else "carousel"
+
+
+async def _create_project_from_content(user_id: str, title: str, platform: str, kind: str,
+                                        content: dict, brand_id: str | None, extra: dict | None = None) -> dict:
+    proj = {
+        "id": f"proj_{uuid.uuid4().hex[:10]}", "user_id": user_id, "kind": kind, "type": "project",
+        "title": title, "platform": platform, "goal": content.get("campaignObjective"),
+        "brand_id": brand_id, "status": "Draft", "content": content,
+        "created_at": iso(now_utc()), "modified_at": iso(now_utc()),
+    }
+    if extra:
+        proj.update(extra)
+    await db.projects.insert_one(proj)
+    proj.pop("_id", None)
+    return proj
+
+
+@api_router.post("/templates/{id_or_slug}/use")
+async def use_template(id_or_slug: str, payload: TemplateActionInput, user: User = Depends(get_current_user)):
+    t = await _get_published_template(id_or_slug, user)
+    content = templateeq.template_to_content(t)
+    if payload.brand_id:
+        brand = await _get_brand(user.user_id, payload.brand_id)
+        if brand:
+            content = templateeq.apply_brand_to_content(content, brand)
+    proj = await _create_project_from_content(
+        user.user_id, t["name"], content["platform"], _kind_from_format(t.get("format")),
+        content, payload.brand_id, {"from_template": t["id"]})
+    await db.templates.update_one({"id": t["id"]}, {"$inc": {"useCount": 1}})
+    await _track(user.user_id, "template_use", {"templateId": t["templateId"]})
+    return proj
+
+
+@api_router.post("/templates/{id_or_slug}/apply-brand")
+async def apply_brand_template(id_or_slug: str, payload: TemplateActionInput, user: User = Depends(get_current_user)):
+    if not payload.brand_id:
+        raise HTTPException(status_code=400, detail="brand_id required")
+    brand = await _get_brand(user.user_id, payload.brand_id)
+    if not brand:
+        raise HTTPException(status_code=404, detail="Brand not found")
+    t = await _get_published_template(id_or_slug, user)
+    content = templateeq.apply_brand_to_content(templateeq.template_to_content(t), brand)
+    proj = await _create_project_from_content(
+        user.user_id, f"{t['name']} · {brand['name']}", content["platform"],
+        _kind_from_format(t.get("format")), content, payload.brand_id, {"from_template": t["id"]})
+    await _track(user.user_id, "brand_apply", {"templateId": t["templateId"]})
+    return proj
+
+
+@api_router.post("/templates/{id_or_slug}/generate-similar")
+async def generate_similar(id_or_slug: str, payload: GenerateSimilarInput, user: User = Depends(get_current_user)):
+    t = await _get_published_template(id_or_slug, user)
+    brand = await _get_brand(user.user_id, payload.brand_id) if payload.brand_id else None
+    platform = (t.get("platforms") or ["LinkedIn"])[0]
+    idea = f"{t.get('name')} — {t.get('useCase')}. Industry: {t.get('industry')} / {t.get('subindustry')}."
+    modes = [m for m in payload.modes if m in templateeq.VARIATION_STYLES] or list(templateeq.VARIATION_STYLES.keys())
+    slide_count = t.get("slides") or 7
+
+    async def gen(mode):
+        return mode, await ai_service.generate_carousel(idea, t.get("campaignGoal", "Awareness"), platform, brand, slide_count, templateeq.VARIATION_STYLES[mode])
+    results = await asyncio.gather(*[gen(m) for m in modes], return_exceptions=True)
+    created = []
+    for res in results:
+        if isinstance(res, Exception):
+            logger.error(f"generate-similar variant failed: {res}")
+            continue
+        mode, content = res
+        content["style"] = mode
+        proj = await _create_project_from_content(
+            user.user_id, f"{t['name']} · {mode}", platform, _kind_from_format(t.get("format")),
+            content, payload.brand_id, {"from_template": t["id"], "variantMode": mode})
+        created.append(proj)
+    if not created:
+        raise HTTPException(status_code=502, detail="AI generation failed for all variants")
+    await _track(user.user_id, "generate_similar", {"templateId": t["templateId"], "count": len(created)})
+    return {"created": created}
+
+
+@api_router.post("/templates/generate")
+async def ai_generate_template(payload: TemplateGenerateInput, user: User = Depends(get_current_user)):
+    brand = await _get_brand(user.user_id, payload.brand_id) if payload.brand_id else None
+    idea = f"{payload.topic}. Industry: {payload.industry}{(' / ' + payload.subindustry) if payload.subindustry else ''}. Audience: {payload.audience or 'general'}."
+    if payload.brief:
+        idea += f"\nBrief: {payload.brief}"
+    if payload.cta:
+        idea += f"\nCTA: {payload.cta}"
+    style = payload.style or None
+    try:
+        if _kind_from_format(payload.format) == "post":
+            content = await ai_service.generate_post(idea, payload.campaign_goal, payload.platform, brand, style)
+        else:
+            content = await ai_service.generate_carousel(idea, payload.campaign_goal, payload.platform, brand, payload.slides, style)
+    except Exception as e:
+        logger.exception("ai template generate failed")
+        raise HTTPException(status_code=502, detail=f"AI generation failed: {e}")
+    proj = await _create_project_from_content(
+        user.user_id, content.get("projectTitle", payload.topic[:60]), payload.platform,
+        _kind_from_format(payload.format), content, payload.brand_id,
+        {"generatedIndustry": payload.industry, "language": payload.language})
+    await _log_usage(user.user_id, "ai-template", ai_service.MODEL_HIGH)
+    await _track(user.user_id, "ai_template_generate", {"industry": payload.industry, "goal": payload.campaign_goal})
+    return proj
+
+
+@api_router.post("/templates/{id_or_slug}/favorite")
+async def favorite_template(id_or_slug: str, user: User = Depends(get_current_user)):
+    t = await _get_published_template(id_or_slug, user)
+    await db.favorites.update_one(
+        {"user_id": user.user_id, "template_id": t["id"]},
+        {"$setOnInsert": {"id": f"fav_{uuid.uuid4().hex[:8]}", "user_id": user.user_id,
+                          "template_id": t["id"], "created_at": iso(now_utc())}}, upsert=True)
+    await _track(user.user_id, "template_favorite", {"templateId": t["templateId"]})
+    return {"ok": True, "favorited": True}
+
+
+@api_router.delete("/templates/{id_or_slug}/favorite")
+async def unfavorite_template(id_or_slug: str, user: User = Depends(get_current_user)):
+    t = await db.templates.find_one({"$or": [{"id": id_or_slug}, {"slug": id_or_slug}]}, {"_id": 0, "id": 1})
+    if t:
+        await db.favorites.delete_one({"user_id": user.user_id, "template_id": t["id"]})
+    return {"ok": True, "favorited": False}
+
+
+# ---------------- Admin Template Manager ----------------
+@api_router.get("/admin/templates")
+async def admin_list_templates(
+    admin: User = Depends(require_admin),
+    q: Optional[str] = Query(None), status: Optional[str] = Query(None),
+    industry: Optional[str] = Query(None), priority: Optional[str] = Query(None),
+    page: int = Query(1), page_size: int = Query(30),
+):
+    query = {}
+    if status: query["lifecycleStatus"] = status
+    if industry: query["industry"] = industry
+    if priority: query["priority"] = priority
+    if q:
+        query["$or"] = [{"name": {"$regex": q, "$options": "i"}}, {"templateId": {"$regex": q, "$options": "i"}}]
+    total = await db.templates.count_documents(query)
+    docs = await db.templates.find(query, {"_id": 0, "pages": 0}).sort([("templateId", 1)]).skip((page - 1) * page_size).limit(page_size).to_list(page_size)
+    counts = {}
+    for s in [templateeq.STATUS_METADATA, templateeq.STATUS_IN_DESIGN, templateeq.STATUS_QA, templateeq.STATUS_PUBLISHED]:
+        counts[s] = await db.templates.count_documents({"lifecycleStatus": s})
+    return {"total": total, "page": page, "page_size": page_size, "templates": docs, "statusCounts": counts}
+
+
+@api_router.patch("/admin/templates/{tid}")
+async def admin_patch_template(tid: str, payload: AdminTemplatePatch, admin: User = Depends(require_admin)):
+    t = await db.templates.find_one({"$or": [{"id": tid}, {"templateId": tid}]}, {"_id": 0})
+    if not t:
+        raise HTTPException(status_code=404, detail="Template not found")
+    update = {k: v for k, v in payload.model_dump().items() if v is not None}
+    # Provenance required before publishing
+    if update.get("status") == templateeq.STATUS_PUBLISHED or update.get("lifecycleStatus") == templateeq.STATUS_PUBLISHED:
+        lic = update.get("licenseSource") or t.get("licenseSource")
+        if not lic:
+            raise HTTPException(status_code=400, detail="licenseSource/provenance required before publishing")
+        if not (t.get("pages") or update.get("pages")):
+            raise HTTPException(status_code=400, detail="Template needs master pages before publishing")
+    if "status" in update:
+        update["lifecycleStatus"] = update.pop("status")
+        update["qaApproved"] = update["lifecycleStatus"] in (templateeq.STATUS_QA, templateeq.STATUS_PUBLISHED)
+    update["updatedAt"] = iso(now_utc())
+    await db.templates.update_one({"id": t["id"]}, {"$set": update})
+    return await db.templates.find_one({"id": t["id"]}, {"_id": 0})
+
+
+@api_router.post("/admin/templates/import")
+async def admin_import(admin: User = Depends(require_admin)):
+    before = await db.templates.count_documents({})
+    await seed_templateeq()
+    after = await db.templates.count_documents({})
+    return {"ok": True, "before": before, "after": after, "added": after - before}
+
+
 @api_router.get("/")
 async def root():
     return {"message": "CreateEQ API", "status": "ok"}
@@ -611,6 +984,10 @@ async def startup_event():
         logger.info("Object storage initialized")
     except Exception as e:
         logger.error(f"Storage init failed: {e}")
+    try:
+        await seed_templateeq()
+    except Exception as e:
+        logger.error(f"TemplateEQ seed failed: {e}")
 
 
 @app.on_event("shutdown")

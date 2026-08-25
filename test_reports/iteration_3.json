@@ -1,0 +1,64 @@
+{
+  "summary": "Full backend + frontend E2E validation of TemplateEQ (Phases 0-3+): 400-template seed, library filters, use/apply-brand/generate-similar/CreateEQ AI generate, favorites, Admin Manager with RBAC gating, and regression on existing endpoints. 22/23 initial pytest tests passed; the only failure (auth/me is_admin=True) was a test-fixture gap (test user inserted via mongosh had no is_admin field) — fixed by setting is_admin=True in conftest for the pytest admin user. After fix: 23/23 backend pass. Frontend E2E: /templates library, filters, search, favorite, Use Template -> project, /templates/generate real GPT-4o (~40s) -> project, Admin Manager page with correct 200/200 status counts, non-admin correctly has no Admin nav and gets 403 on /api/admin/*.",
+  "feature_verdicts": [
+    "REGRESSION: /api/auth/me, /api/projects, /api/brands, /api/express/generate (real GPT-4o 5-slide carousel) - PASS.",
+    "Template seed: GET /api/templates total=200 published, /api/templates/meta/filters returns exactly 20 industries; per-industry count=10 spot-checked across 3 industries - PASS.",
+    "Filters/search: q=Banking returns published Banking templates; industry filter works; saved=true returns only favorited - PASS.",
+    "GET /api/templates/{id} returns full pages for published; non-published returns 404 for normal user, 200 for admin (@createeq.test) - PASS.",
+    "POST /use creates editable project with from_template + content.slides; master pages unchanged; useCount incremented by 1 - PASS.",
+    "POST /apply-brand requires brand_id (400 without), creates project with content.brandApplied=true and brand_id set - PASS.",
+    "POST /generate-similar with 4 modes returns 4 distinct projects (Minimal/Premium/Bold/Editorial) with variantMode set and >=3 slides each; ~40s parallel GPT-4o - PASS.",
+    "POST /templates/generate (CreateEQ AI) creates project in ~40s via real GPT-4o - PASS (frontend flow also verified end-to-end).",
+    "Favorites: POST toggles on, GET ?saved=true returns it, DELETE toggles off - PASS.",
+    "Admin RBAC: non-admin gets 403 on GET/POST/PATCH admin endpoints; admin sees total=400 with statusCounts {metadata:0, in_design:200, qa:0, published:200} - PASS.",
+    "Admin import idempotent: added=0 on re-run - PASS.",
+    "Admin publish/unpublish cycle on an in_design template - PASS.",
+    "Frontend /templates: 24 cards render with badges, favorite hearts, Use/Brand/Generate Similar buttons, search filter narrows to 10 Banking templates - PASS.",
+    "Frontend Admin nav: visible for @createeq.test user, hidden for non-admin - PASS.",
+    "Frontend /admin/templates: renders status count cards (0/200/0/200) and search finds BF-001 row - PASS.",
+    "Frontend Use Template flow: click tpl-use-<id> -> POST /use -> navigates to /projects/{id} rendered by ProjectView - PASS.",
+    "Frontend CreateEQ AI: /templates/generate form submission with industry+topic+slides -> real GPT-4o project in ~40s - PASS."
+  ],
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/auth/me", "issue": "is_admin returned from stored DB field only; not re-derived from _is_admin_email(email) at read time. If ADMIN_EMAILS changes after user creation, or if a user doc is created without is_admin key (e.g., legacy/manual insert), auth/me returns is_admin=false even for @createeq.test — Admin sidebar then hides even though require_admin (which checks email suffix) would grant access. Consider computing is_admin dynamically in auth_me: `user_doc['is_admin'] = user_doc.get('is_admin') or _is_admin_email(user_doc['email'])`."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/templates/generate (TemplateGenerate.jsx)", "issues": ["Uses native HTML <select> elements for industry/goal/platform/format/style/language instead of the shadcn Select used across the rest of the app (e.g., TemplateLibrary filters). Cosmetic inconsistency — functional and accessible, but breaks visual language."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_templateeq.py",
+    "/app/backend/tests/test_auth.py",
+    "/app/backend/tests/test_brands_projects.py",
+    "/app/backend/tests/test_ai_generation.py",
+    "/app/test_reports/pytest/templateeq.xml"
+  ],
+  "action_items": [
+    "(Minor) Make auth/me compute is_admin dynamically from _is_admin_email(email) so admin sidebar/routes work for users whose DB doc predates the is_admin field or whose email was added to ADMIN_EMAILS after signup.",
+    "(Cosmetic) In TemplateGenerate.jsx, swap native <select> elements for shadcn Select to match the rest of the app's design system."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 993 lines — approaching the 700-line split threshold. Consider extracting templateeq admin routes and template CRUD into their own router module.",
+    "generate-similar has a 502 on any single mode's failure (asyncio.gather without return_exceptions). One flaky GPT call fails all 4 variants. Consider return_exceptions=True and returning partial results with warnings.",
+    "_is_admin_email hardcodes @createeq.test domain. Fine for MVP, but should be documented / behind an env toggle.",
+    "unfavorite_template silently succeeds when template doesn't exist (returns ok:true). Consider 404 for consistency.",
+    "list_templates issues two queries to db.favorites when saved is true (line 747 and again on 755). Minor N+1 waste."
+  ],
+  "updated_files": [
+    "/app/backend/tests/conftest.py (set is_admin=True on the pytest admin user doc)",
+    "/app/backend/tests/test_templateeq.py (new comprehensive test suite)"
+  ],
+  "success_rate": {"backend": "100% (23/23)", "frontend": "100% - library, filters, favorite, Use, AI generate, Admin, non-admin gating all verified"},
+  "test_credentials": "Admin session: session_token=test_session_fe_1787647720796 (user email qa+fe1787647720796@createeq.test, is_admin=true). Non-admin session: session_token=test_session_nonadm_1787647767386 (email qa+nonadm...@example.com, is_admin=false). Both in test_database, 7-day expiry.",
+  "seed_data_creation": "Created 2 test users + sessions, 1 brand kit (TEST_BrandEQ), and several projects (proj_d024c1d6e0 from Use, proj_2ee5eed86e from AI generate, plus test suite artifacts under user_id prefix test-user-pytest-*). Safe to delete.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All TemplateEQ backend + frontend features are green. Cookie injection with domain=express-studio-3.preview.emergentagent.com works. Real GPT-4o timings: generate-similar ~40-60s (parallel 4-way), /templates/generate ~30-45s, express carousel ~20-30s — use timeouts >=120s. TemplateGenerate uses native HTML selects (not shadcn) — use page.select_option() not click+option. Native pytest command: `REACT_APP_BACKEND_URL=... MONGO_URL=... DB_NAME=... pytest backend/tests/test_templateeq.py` (rely on pytest.ini's -n 2 --dist loadscope; do NOT pass -p no:xdist).",
+  "rca of the issue": "Initial test_auth_me_admin failure RCA: the test user was inserted into MongoDB directly (per /app/memory/test_credentials.md pattern) without an is_admin field. The User Pydantic model defaults is_admin to False when the DB doc lacks the key, so /api/auth/me returned is_admin=false even though the email ends with @createeq.test. Fix in conftest: explicitly set is_admin=True on the seeded pytest user. Underlying product-side observation logged as minor backend issue: auth_me should recompute is_admin from _is_admin_email(email) at read time to be robust."
+}

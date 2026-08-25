@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import {
   Home, PlusCircle, FolderKanban, Megaphone, LayoutTemplate, Palette,
   Image, Calendar, BarChart3, Lightbulb, Users, Settings, Sparkles, LogOut,
-  Wand2, Repeat,
+  Wand2, Repeat, Shield,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -29,6 +29,7 @@ const NAV = [
 export default function AppShell({ children }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const nav = user?.is_admin ? [...NAV, { to: "/admin/templates", label: "Admin", icon: Shield }] : NAV;
 
   return (
     <div className="min-h-screen bg-[#F7F8FF] flex">
@@ -44,7 +45,7 @@ export default function AppShell({ children }) {
           </div>
         </div>
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto ceq-scroll">
-          {NAV.map((item) => {
+          {nav.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink

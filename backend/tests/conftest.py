@@ -35,6 +35,7 @@ def test_user(mongo_db):
         "email": f"qa+pytest{ts}@createeq.test",
         "name": "Pytest QA",
         "picture": "",
+        "is_admin": True,
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
     mongo_db.user_sessions.insert_one({

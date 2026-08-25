@@ -16,7 +16,9 @@ import CampaignStudio from "@/pages/CampaignStudio";
 import Projects from "@/pages/Projects";
 import ProjectView from "@/pages/ProjectView";
 import BrandKits from "@/pages/BrandKits";
-import Templates from "@/pages/Templates";
+import TemplateLibrary from "@/pages/TemplateLibrary";
+import TemplateGenerate from "@/pages/TemplateGenerate";
+import AdminTemplates from "@/pages/AdminTemplates";
 import Repurpose from "@/pages/Repurpose";
 import ImageStudio from "@/pages/ImageStudio";
 import ComingSoon from "@/pages/ComingSoon";
@@ -45,7 +47,10 @@ function AppRouter() {
       <Route path="/brand-kits" element={shell(<BrandKits />)} />
       <Route path="/image-studio" element={shell(<ImageStudio />)} />
       <Route path="/repurpose" element={shell(<Repurpose />)} />
-      <Route path="/templates" element={shell(<Templates />)} />
+      <Route path="/templates" element={shell(<TemplateLibrary />)} />
+      <Route path="/templates/generate" element={shell(<TemplateGenerate />)} />
+      <Route path="/templates/:slug" element={shell(<TemplateLibrary />)} />
+      <Route path="/admin/templates" element={shell(<AdminTemplates />)} />
       <Route path="/assets" element={shell(<ComingSoon title="Asset Library" description="Store logos, product images, generated visuals and campaign assets with folders and tags." icon={Image} features={["Folders", "Tags", "Search", "Generated images"]} />)} />
       <Route path="/calendar" element={shell(<ComingSoon title="Content Calendar" description="Plan, schedule and publish across every platform from one calendar." icon={Calendar} features={["Monthly", "Weekly", "Scheduling"]} />)} />
       <Route path="/analytics" element={shell(<ComingSoon title="Analytics" description="Track impressions, engagement and winning patterns once your accounts are connected." icon={BarChart3} features={["Engagement", "Reach", "Winning patterns"]} />)} />
