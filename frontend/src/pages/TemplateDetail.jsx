@@ -20,15 +20,27 @@ export default function TemplateDetail() {
   const [brands, setBrands] = useState([]);
   const [busy, setBusy] = useState(false);
   const [brandId, setBrandId] = useState(null);
+  const [cover, setCover] = useState(null);
   const job = useJob();
+  const coverJob = useJob();
+  const BACKEND = process.env.REACT_APP_BACKEND_URL;
+  const resolveCover = (u) => (u ? (u.startsWith("/api") ? `${BACKEND}${u}` : u) : null);
 
   useEffect(() => {
     api.get(`/templates/${slug}`).then((r) => {
       setT(r.data);
+      setCover(resolveCover(r.data.coverImageUrl));
       document.title = `${r.data.name} — ${r.data.industry} Template | CreateEQ`;
       let m = document.querySelector('meta[name="description"]');
       if (!m) { m = document.createElement("meta"); m.name = "description"; document.head.appendChild(m); }
       m.content = `${r.data.useCase}. ${r.data.industry} ${r.data.format} template for ${r.data.campaignGoal}. Edit and publish with CreateEQ.`;
+      // On-demand cover art the first time this template is opened
+      if (!r.data.coverImageUrl) {
+        api.post(`/templates/${r.data.id}/cover`, {}).then((res) => {
+          if (res.data.url) { setCover(resolveCover(res.data.url)); return; }
+          if (res.data.job_id) coverJob.attach(res.data.job_id, { onDone: (out) => setCover(resolveCover(out.url)) });
+        }).catch(() => {});
+      }
     }).catch(() => toast.error("Template not found")).finally(() => setLoading(false));
     api.get("/brands").then((r) => setBrands(r.data)).catch(() => {});
     return () => { document.title = "CreateEQ"; };
@@ -84,6 +96,16 @@ export default function TemplateDetail() {
       <button data-testid="detail-back" onClick={() => navigate("/templates")} className="inline-flex items-center gap-2 text-sm font-semibold text-[#6E7492] hover:text-[#0B1657]"><ArrowLeft className="h-4 w-4" /> All templates</button>
       <div className="mt-4 grid md:grid-cols-2 gap-8">
         <div className="ceq-card rounded-2xl p-6">
+          {cover ? (
+            <div className="relative w-full overflow-hidden rounded-2xl mb-4" style={{ aspectRatio: "4 / 5" }} data-testid="detail-cover-art">
+              <img src={cover} alt={t.name} className="absolute inset-0 h-full w-full object-cover" />
+              <span className="absolute top-3 left-3 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#6A48FF]">AI Cover Art</span>
+            </div>
+          ) : (coverJob.status === "queued" || coverJob.status === "running") ? (
+            <div className="mb-4 flex items-center justify-center rounded-2xl border border-dashed border-[#B7C2FF] bg-[#F7F8FF] text-[#6E7492] text-sm" style={{ aspectRatio: "4 / 5" }} data-testid="detail-cover-loading">
+              <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Creating cover art…</span>
+            </div>
+          ) : null}
           <CarouselViewer slides={t.pages || []} ratio="4/5" accent={t.accent || plat.color} />
         </div>
         <div>

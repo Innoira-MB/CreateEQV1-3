@@ -51,6 +51,14 @@ Build **CreateEQ — AI Social Content Studio by Innoira Agentic Suite** ("One I
 - **Sidebar**: gradient active-state polish.
 - Verified: iteration_5 — backend 11/11 (after v5 fix), frontend E2E all green.
 
+## Feature batch (2026-06-19) — Image Pack, Visual Lock, Cover Art, Calendar, Landing
+- **Content Calendar** (`/calendar`, `Calendar.jsx`): month grid, plan/schedule finished posts by platform/date/time/status (planned|ready|published). Backend `scheduled_posts` collection + `/api/schedule` GET/POST/PUT/DELETE (user-scoped, tenant-isolated). Internal planning only — NO real social publishing. Sidebar "Calendar" now routes here (was Coming Soon). ProjectView has a Schedule button too.
+- **Image Pack Export** (ProjectView `export-pack-btn`): client-side html-to-image + jszip renders each slide to high-res PNG (pixelRatio 2, 1080px surface) and downloads a ZIP. PDF export preserved.
+- **Visual Consistency Lock** (ProjectView Designer Mode `visual-lock-panel`): subject/lighting/palette/style inputs → `POST /api/projects/{id}/generate-images` ('project-images' job) generates one image per slide sharing the same locked visual direction (industry-aware prompt), stores content.visualLock. slide_indices supported to limit scope.
+- **Template Cover Art**: real GPT Image 1 cover per template via industry color/prompt system (`industry_system.py` + `industry_system.json` from v2 workbook). `POST /api/templates/{id}/cover` ('template-cover' job, cached idempotently on template.coverImageUrl). Admin `POST /api/admin/templates/generate-covers?scope=curated|all` batch. On-demand auto-generation on TemplateDetail first open; library cards show AI cover + badge. Covers served via `/api/files/createeq/covers/<id>.png`.
+- **Landing page restructure** (`Home.jsx`): reordered Hero → What you create (live demo) → One Brief → Express→Designer → How it works → AI team + platform adaptation → Pricing → FAQ → Final CTA; consistent py-28 rhythm, SectionHeading pattern, elegant spacing. Fixed jszip/pako source-map compile error via GENERATE_SOURCEMAP=false.
+- Verified: iteration_6 — backend 13/13, frontend E2E all 5 features + landing PASS, zero bugs.
+
 ## Deferred (next up)
 - Content Calendar (schedule by platform/date/time), One-Click Export (PDF/PNG pack), Visual Consistency Lock (locked subject/lighting/palette across campaign images), real AI cover image per template, durable Redis-backed workers.
 

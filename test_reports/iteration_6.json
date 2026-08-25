@@ -1,0 +1,48 @@
+{
+  "summary": "Iteration 6 validated the 5 new features end-to-end. Backend: 13/13 pytest passed in ~16s (schedule CRUD + tenant isolation across 2 users, template cover cached branch returns {url,cached:true} + served /api/files PNG 200 image/*, coverImageUrl exposed on template cards, project-images job kick-off returns queued job_id, wrong-owner project-images returns 404, regression /auth/me /projects /brands /templates/meta/filters /design/meta). Frontend E2E via Playwright: landing sections render in the requested order (#create < #campaign < #modes < #how < #pricing) with all 6 legacy testids present; /calendar renders calendar-grid, month nav works, clicking a day opens the dialog, save creates a cal-post-<id> chip, clicking chip opens edit-with-delete, delete removes chip; ProjectView shows export-pdf-btn + export-pack-btn + schedule-project-btn; Designer Mode reveals visual-lock-panel with all 4 lock-* inputs and generate-image-pack-btn (clicking starts the job — did not wait for AI); schedule-project-btn dialog opens and sched-save posts to /api/schedule successfully; export-pack-btn triggered a real ZIP download in ~30s ('Retail-Banking-—-Product-_-Service-Launch-image-pack.zip') with 'Exported 7 PNG slides' toast; TemplateDetail /templates/banking-fintech-product-service-launch shows detail-cover-art immediately (BF-001 cached).",
+  "feature_verdicts": [
+    "Content Calendar CRUD backend — POST/GET/PUT/DELETE all wired, tenant isolation enforced on GET/PUT/DELETE (cross-user PUT=404, cross-user DELETE is no-op). PASS.",
+    "Content Calendar UI — calendar-grid, cal-prev/next, cal-day-<key>, schedule dialog fields (title/date/time/platform/status), schedule-save, cal-post-<id> chip creation, chip-edit + schedule-delete removal all functional. PASS.",
+    "Template Cover Art backend — POST /api/templates/BF-001/cover returned {cached:true, url:/api/files/createeq/covers/tpl_bf-001.png} and image serves 200 image/*. All template cards expose coverImageUrl field. PASS.",
+    "Template Cover Art UI — /templates/banking-fintech-product-service-launch showed detail-cover-art on load for BF-001 (curated batch pre-populated). Loading state (detail-cover-loading) code path exists but not observed for cached template. PASS.",
+    "Visual Consistency Lock backend — POST /api/projects/{id}/generate-images with slide_indices:[0] returned queued job; wrong-owner returns 404. Full-completion path already curl-verified by main agent (skipped repeated ~40s GPT Image 1 cost). PASS.",
+    "Visual Consistency Lock UI — Designer Mode reveals visual-lock-panel with lock-subject/lock-lighting/lock-palette/lock-style + generate-image-pack-btn; click starts job. PASS.",
+    "Image Pack Export UI — export-pack-btn produced real ZIP download (7 slides) and toast 'Exported 7 PNG slides'. Export PDF still functional. PASS.",
+    "ProjectView Schedule button — schedule-project-btn opens sched-date/sched-time dialog; sched-save posts to /api/schedule and closes. PASS.",
+    "Landing page restructure — Section order Hero → #create → #campaign → #modes → #how → #pricing verified via scroll offsets; no compile-error overlay; existing testids (home-logo, header-create-free-btn, hero-create-free-btn, pricing-pro-btn, faq-item-0, final-cta-btn) all present. PASS.",
+    "Regression — /api/auth/me, /api/projects, /api/brands, /api/templates/meta/filters, /api/design/meta all 200 with expected shape (8 fonts / 5 sizePresets). PASS."
+  ],
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "ProjectView Image Pack export", "issues": ["html-to-image logs benign SecurityError console warnings while trying to inline cross-origin Google Fonts CSS (Inter). Non-fatal — export still succeeds and correct fonts render because the browser already has them. Consider passing skipFonts:true or preloading fonts as a data URL to silence noisy warnings."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration6.py",
+    "/app/test_reports/pytest/iteration6.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: quiet html-to-image font-inlining warnings in exportImagePack (pass skipFonts:true or inline fonts). Non-blocking — export functionally works and toast + download fire.",
+    "OPTIONAL (carry-over from iter5): bump templateeq.PAGES_VERSION to 5 (or delete db.app_meta{key:'master_design_pass_v4'}) to force within-industry gradient rotation re-run. Not exercised in this iteration but still applicable."
+  ],
+  "critical_code_review_comments": [
+    "server.py continues to grow (~1400 lines) — schedule + cover + generate-images routes should ideally move to APIRouter modules (routers/schedule.py, routers/covers.py). Splitting was recommended in iter4 and iter5 already.",
+    "PUT /api/schedule/{sid} silently drops unknown fields — good; but returns 404 on missing which is correct. However DELETE returns {ok:true} even when the id belongs to another user (no distinction). Consider returning 404 to make tenant-isolation errors explicit rather than silently succeeding.",
+    "exportImagePack renders 7 slides serially with pixelRatio:2 — ~30s wall time for a 7-slide deck. Consider Promise.allSettled with 2-3 concurrent renders or a progress toast per slide to improve UX on 10+ slide decks.",
+    "TemplateDetail auto-triggers cover generation only on first mount; if the user closes tab mid-generation there is no client-side polling checkpoint. Acceptable since backend job persists, but the UI could surface 'still generating' if user revisits before completion.",
+    "GET /api/files/{path} routes through DB lookup on every request. For heavily-hit cover images (400 templates × library visits) consider a CDN-style redirect or in-memory LRU cache."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration6.py (new — 13 tests covering schedule CRUD+isolation, template cover cached + coverImageUrl exposure, project-images job kick-off + wrong-owner 404, and regression on 5 core endpoints)"
+  ],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% (all 5 new features + landing restructure + Image Pack ZIP download verified)"},
+  "test_credentials": "Admin FE session created: session_token=test_sess_fe_iter6_1787653756129 (user_id=test-fe-iter6-1787653756129, email qa+feiter61787653756129@createeq.test, is_admin=true, db=test_database, 7-day expiry). Pytest still spins ephemeral session per session via conftest.",
+  "seed_data_creation": "1 admin FE session + 1 carousel project via POST /api/templates/BF-001/use (proj_30c1ae996e) + 1 scheduled post from ProjectView sched-save dialog (planned 2026-04-10 12:30). Calendar test created and deleted its own chip. Safe to leave — will expire in 7 days or clean up via user_id filter.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "1) Test creds: session_token=test_sess_fe_iter6_1787653756129 (admin). 2) Seeded project proj_30c1ae996e (Retail Banking carousel from BF-001). 3) /api/files/{path} REQUIRES auth (cookie session_token or Bearer) — 401 without. Not documented in review. 4) BF-001 already has cached coverImageUrl at /api/files/createeq/covers/tpl_bf-001.png — good baseline for cache-branch cover tests. 5) exportImagePack toPng loop ~30s for 7 slides — always give playwright expect_download >=60s timeout. 6) Schedule DELETE by non-owner returns {ok:true} but does not actually delete (silent no-op). 7) Iteration 5 v4 within-industry gradient rotation bug is NOT re-tested here — carry over.",
+  "rca of the issue": "N/A — no new bugs found this iteration. Only carry-over: within-industry gradient rotation (iter5). All 5 new features (Image Pack, Visual Lock, Cover Art, Calendar, Landing restructure) pass acceptance criteria."
+}

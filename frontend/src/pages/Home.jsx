@@ -3,23 +3,28 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   Sparkles, ArrowRight, Zap, Layers, Wand2, Palette, LayoutGrid,
-  Users, Check, ChevronRight, FileText, Globe, Image as ImageIcon,
+  Check, ChevronRight, FileText, Globe, Image as ImageIcon, LayoutTemplate,
+  FileArchive, CalendarDays,
 } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import CarouselViewer from "@/components/CarouselViewer";
 import { PLATFORMS } from "@/lib/constants";
 
 const DEMO_SLIDES = [
-  { purpose: "hook", headline: "Agentic AI is rewriting banking operations", body: "Not automation. Autonomy. Here's what's changing.", cta: "" },
-  { purpose: "context", headline: "From rules to reasoning", body: "Old bots followed scripts. Agents pursue goals and adapt in real time.", cta: "" },
-  { purpose: "insight", headline: "3 operations already shifting", body: "Reconciliation, fraud triage, and customer resolution now run agent-first.", cta: "" },
-  { purpose: "proof", headline: "Faster, with fewer handoffs", body: "Teams move from queue-clearing to exception-handling and strategy.", cta: "" },
-  { purpose: "cta", headline: "Ready to move first?", body: "Start with one workflow. Prove it. Then scale.", cta: "Follow for more" },
+  { purpose: "hook", headline: "Agentic AI is rewriting banking operations", body: "Not automation. Autonomy. Here's what's changing.", cta: "", bg: "linear-gradient(150deg,#0B1F3A 0%,#1D4ED8 60%,#D4AF37 130%)" },
+  { purpose: "context", headline: "From rules to reasoning", body: "Old bots followed scripts. Agents pursue goals and adapt in real time.", cta: "", bg: "linear-gradient(150deg,#0B1657 0%,#2962FF 100%)" },
+  { purpose: "insight", headline: "3 operations already shifting", body: "Reconciliation, fraud triage and customer resolution now run agent-first.", cta: "", bg: "linear-gradient(150deg,#16245C 0%,#6A48FF 100%)" },
+  { purpose: "proof", headline: "Faster, with fewer handoffs", body: "Teams move from queue-clearing to exception-handling and strategy.", cta: "", bg: "linear-gradient(150deg,#1D4ED8 0%,#0B1F3A 100%)" },
+  { purpose: "cta", headline: "Ready to move first?", body: "Start with one workflow. Prove it. Then scale.", cta: "Follow for more", bg: "linear-gradient(150deg,#0B1657 0%,#4E59FF 100%)" },
 ];
 
 const PIPELINE = ["Idea", "Strategy", "Copy", "Design", "Images", "Brand", "Publish"];
 
-const fade = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true }, transition: { duration: 0.5 } };
+const fade = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: "-80px" }, transition: { duration: 0.55, ease: "easeOut" } };
+
+function Eyebrow({ children, dark = false }) {
+  return <span className={`text-xs font-semibold uppercase tracking-[0.22em] ${dark ? "text-[#8FB0FF]" : "text-[#2962FF]"}`}>{children}</span>;
+}
 
 function Header({ navigate }) {
   return (
@@ -35,9 +40,9 @@ function Header({ navigate }) {
           </div>
         </button>
         <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
-          <a href="#campaign" className="hover:text-slate-900 transition-colors">Campaign</a>
+          <a href="#create" className="hover:text-slate-900 transition-colors">What you create</a>
+          <a href="#campaign" className="hover:text-slate-900 transition-colors">One Brief</a>
           <a href="#modes" className="hover:text-slate-900 transition-colors">Express → Designer</a>
-          <a href="#how" className="hover:text-slate-900 transition-colors">How it works</a>
           <a href="#pricing" className="hover:text-slate-900 transition-colors">Pricing</a>
         </nav>
         <div className="flex items-center gap-3">
@@ -53,6 +58,16 @@ function Header({ navigate }) {
   );
 }
 
+function SectionHeading({ eyebrow, title, subtitle, center = false, dark = false }) {
+  return (
+    <motion.div {...fade} className={`${center ? "text-center max-w-2xl mx-auto" : "max-w-2xl"}`}>
+      <Eyebrow dark={dark}>{eyebrow}</Eyebrow>
+      <h2 className={`mt-4 font-display text-3xl sm:text-4xl font-bold ${dark ? "text-white" : "text-slate-900"}`}>{title}</h2>
+      {subtitle && <p className={`mt-4 text-lg leading-relaxed ${dark ? "text-white/70" : "text-slate-600"}`}>{subtitle}</p>}
+    </motion.div>
+  );
+}
+
 export default function Home() {
   const navigate = useNavigate();
 
@@ -60,10 +75,10 @@ export default function Home() {
     <div className="bg-white">
       <Header navigate={navigate} />
 
-      {/* HERO */}
-      <section className="relative pt-32 pb-20 overflow-hidden">
+      {/* 1 · HERO */}
+      <section className="relative pt-36 pb-24 overflow-hidden">
         <div className="ceq-grid-bg absolute inset-0 opacity-40" />
-        <div className="relative max-w-7xl mx-auto px-6 grid lg:grid-cols-2 gap-12 items-center">
+        <div className="relative max-w-7xl mx-auto px-6 grid lg:grid-cols-2 gap-16 items-center">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-600 shadow-sm">
               <span className="h-2 w-2 rounded-full bg-[#F2AE4A]" /> Agentic AI Content & Creative Studio
@@ -72,17 +87,17 @@ export default function Home() {
               One Brief. One AI Creative Team. <span className="ceq-gradient-text">Every Platform.</span>
             </h1>
             <p className="mt-6 text-lg text-slate-600 leading-relaxed max-w-xl">
-              Create professional posts, carousels, images and full campaigns in minutes with CreateEQ — your agentic AI content and creative studio.
+              Turn a single idea into publish-ready posts, carousels, images and full campaigns — with strategy, copy, design and brand built in.
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-4">
+            <div className="mt-9 flex flex-wrap items-center gap-4">
               <button data-testid="hero-create-free-btn" onClick={() => navigate("/login")} className="inline-flex items-center gap-2 cta-primary px-7 py-3.5 text-sm font-semibold">
                 Create Free <ArrowRight className="h-4 w-4" />
               </button>
-              <a href="#how" data-testid="hero-see-action-btn" className="inline-flex items-center gap-2 cta-secondary px-7 py-3.5 text-sm font-semibold">
-                See CreateEQ in action
+              <a href="#create" data-testid="hero-see-action-btn" className="inline-flex items-center gap-2 cta-secondary px-7 py-3.5 text-sm font-semibold">
+                See what you create
               </a>
             </div>
-            <p className="mt-5 text-sm text-slate-400">From idea to publish-ready social content in under 10 minutes.</p>
+            <p className="mt-6 text-sm text-slate-400">From idea to publish-ready social content in under 10 minutes.</p>
           </div>
           <motion.div {...fade} className="ceq-float">
             <div className="relative rounded-3xl ceq-glass p-3 shadow-2xl">
@@ -96,18 +111,43 @@ export default function Home() {
         </div>
       </section>
 
-      {/* FLAGSHIP 1 — ONE BRIEF -> COMPLETE CAMPAIGN */}
-      <section id="campaign" className="py-24 bg-[#0B1657] text-white relative overflow-hidden">
-        <div className="ceq-grid-bg absolute inset-0 opacity-[0.04]" />
+      {/* 2 · WHAT YOU CREATE (proof / live demo) */}
+      <section id="create" className="py-28 bg-[#F7F8FF] border-y border-slate-100">
+        <div className="max-w-7xl mx-auto px-6">
+          <SectionHeading center eyebrow="What you create" title="Real, on-brand assets — not just text" subtitle="Every output is ready to edit, export and publish. Here's a live carousel CreateEQ produces from one prompt." />
+          <div className="mt-16 grid lg:grid-cols-2 gap-16 items-center">
+            <motion.div {...fade} className="ceq-card rounded-3xl p-8">
+              <CarouselViewer slides={DEMO_SLIDES} ratio="4/5" accent="#2962FF" />
+            </motion.div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              {[
+                { icon: LayoutGrid, t: "Carousels & posts", d: "Scroll-stopping multi-slide stories and single posts." },
+                { icon: Sparkles, t: "Full campaigns", d: "One brief becomes a coordinated multi-platform campaign." },
+                { icon: ImageIcon, t: "AI imagery", d: "Brand-safe, human-centered visuals for every slide." },
+                { icon: LayoutTemplate, t: "Industry templates", d: "400+ proven templates tuned to your industry." },
+                { icon: FileArchive, t: "One-click export", d: "High-res PNG image packs and PDF, ready to upload." },
+                { icon: CalendarDays, t: "Content calendar", d: "Plan and schedule every post by platform and date." },
+              ].map((c, i) => {
+                const Icon = c.icon;
+                return (
+                  <motion.div key={c.t} {...fade} transition={{ duration: 0.45, delay: i * 0.05 }} className="rounded-2xl border border-slate-200 bg-white p-5 hover:shadow-md transition-shadow">
+                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#2962FF]/10"><Icon className="h-5 w-5 text-[#2962FF]" /></div>
+                    <p className="mt-4 font-display font-bold text-slate-900 text-sm">{c.t}</p>
+                    <p className="mt-1 text-sm text-slate-600 leading-relaxed">{c.d}</p>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3 · ONE BRIEF -> COMPLETE CAMPAIGN */}
+      <section id="campaign" className="py-28 bg-[#0B1657] text-white relative overflow-hidden">
+        <div className="ceq-grid-bg absolute inset-0 opacity-[0.05]" />
         <div className="relative max-w-7xl mx-auto px-6">
-          <motion.div {...fade} className="max-w-2xl">
-            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#2962FF]">Flagship differentiator</span>
-            <h2 className="mt-4 font-display text-3xl sm:text-4xl font-bold">One Brief → Complete Campaign</h2>
-            <p className="mt-4 text-white/70 text-lg leading-relaxed">
-              Stop recreating the same campaign for every platform. Give CreateEQ one brief and let your AI creative team build the campaign.
-            </p>
-          </motion.div>
-          <div className="mt-12 flex flex-wrap items-center gap-3">
+          <SectionHeading dark eyebrow="Flagship differentiator" title="One Brief → Complete Campaign" subtitle="Stop rebuilding the same campaign for every platform. Give CreateEQ one brief and your AI creative team builds the whole thing." />
+          <div className="mt-16 flex flex-wrap items-center gap-3">
             {PIPELINE.map((step, i) => (
               <React.Fragment key={step}>
                 <motion.div {...fade} transition={{ duration: 0.4, delay: i * 0.05 }} className="rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold">
@@ -117,8 +157,8 @@ export default function Home() {
               </React.Fragment>
             ))}
           </div>
-          <div className="mt-8 flex flex-wrap gap-3">
-            {PLATFORMS.slice(0, 5).map((p) => {
+          <div className="mt-10 flex flex-wrap gap-3">
+            {PLATFORMS.slice(0, 6).map((p) => {
               const Icon = p.icon;
               return (
                 <div key={p.id} className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm">
@@ -130,15 +170,11 @@ export default function Home() {
         </div>
       </section>
 
-      {/* FLAGSHIP 2 — EXPRESS -> DESIGNER */}
-      <section id="modes" className="py-24">
+      {/* 4 · EXPRESS -> DESIGNER */}
+      <section id="modes" className="py-28">
         <div className="max-w-7xl mx-auto px-6">
-          <motion.div {...fade} className="text-center max-w-2xl mx-auto">
-            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#2962FF]">Flagship differentiator</span>
-            <h2 className="mt-4 font-display text-3xl sm:text-4xl font-bold text-slate-900">Express Mode → Designer Mode</h2>
-            <p className="mt-4 text-slate-600 text-lg">Start as simply as you want. Go as deep as you need.</p>
-          </motion.div>
-          <div className="mt-14 grid md:grid-cols-2 gap-6">
+          <SectionHeading center eyebrow="Flagship differentiator" title="Express Mode → Designer Mode" subtitle="Start as simply as you want. Go as deep as you need — without switching products." />
+          <div className="mt-16 grid md:grid-cols-2 gap-6">
             <motion.div {...fade} className="rounded-3xl border border-slate-200 p-8 bg-gradient-to-b from-[#2962FF]/5 to-transparent">
               <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#2962FF]/10">
                 <Zap className="h-5 w-5 text-[#2962FF]" />
@@ -153,12 +189,12 @@ export default function Home() {
                 ))}
               </div>
             </motion.div>
-            <motion.div {...fade} transition={{ duration: 0.5, delay: 0.1 }} className="rounded-3xl border border-slate-200 p-8 bg-gradient-to-b from-[#6A48FF]/5 to-transparent">
+            <motion.div {...fade} transition={{ duration: 0.55, delay: 0.1 }} className="rounded-3xl border border-slate-200 p-8 bg-gradient-to-b from-[#6A48FF]/5 to-transparent">
               <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#6A48FF]/10">
                 <Palette className="h-5 w-5 text-[#6A48FF]" />
               </div>
               <h3 className="mt-5 font-display text-xl font-bold text-slate-900">Designer Mode</h3>
-              <p className="mt-2 text-slate-600 text-sm">For designers and agencies who need detailed creative control — without switching products.</p>
+              <p className="mt-2 text-slate-600 text-sm">For designers and agencies who need detailed creative control on the same canvas.</p>
               <div className="mt-6 grid grid-cols-2 gap-3">
                 {["Canvas", "Layers", "Typography", "Images", "Layouts", "Brand"].map((s) => (
                   <div key={s} className="flex items-center gap-2 text-sm font-medium text-slate-700">
@@ -171,24 +207,24 @@ export default function Home() {
         </div>
       </section>
 
-      {/* HOW IT WORKS */}
-      <section id="how" className="py-24 bg-[#F7F8FF]">
+      {/* 5 · HOW IT WORKS */}
+      <section id="how" className="py-28 bg-[#F7F8FF] border-y border-slate-100">
         <div className="max-w-7xl mx-auto px-6">
-          <motion.h2 {...fade} className="font-display text-3xl sm:text-4xl font-bold text-slate-900 text-center">How it works</motion.h2>
-          <div className="mt-14 grid md:grid-cols-3 gap-6">
+          <SectionHeading center eyebrow="How it works" title="Three steps from idea to published" />
+          <div className="mt-16 grid md:grid-cols-3 gap-6">
             {[
               { icon: FileText, t: "1. Tell CreateEQ", d: "Give it an idea, link, document, product or campaign brief." },
-              { icon: Wand2, t: "2. Your AI creative team gets to work", d: "Strategy, writing, imagery, design and brand adaptation." },
-              { icon: LayoutGrid, t: "3. Edit, adapt & publish", d: "Use Express Mode or take complete control in Designer Mode." },
+              { icon: Wand2, t: "2. Your AI creative team works", d: "Strategy, writing, imagery, design and brand adaptation." },
+              { icon: LayoutGrid, t: "3. Edit, adapt & publish", d: "Use Express Mode or take full control in Designer Mode." },
             ].map((c, i) => {
               const Icon = c.icon;
               return (
-                <motion.div key={c.t} {...fade} transition={{ duration: 0.5, delay: i * 0.08 }} className="rounded-2xl bg-white border border-slate-200 p-7 shadow-sm">
+                <motion.div key={c.t} {...fade} transition={{ duration: 0.5, delay: i * 0.08 }} className="rounded-2xl bg-white border border-slate-200 p-8 shadow-sm">
                   <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#0B1657]">
                     <Icon className="h-5 w-5 text-[#2962FF]" />
                   </div>
-                  <h3 className="mt-5 font-display text-lg font-bold text-slate-900">{c.t}</h3>
-                  <p className="mt-2 text-sm text-slate-600">{c.d}</p>
+                  <h3 className="mt-6 font-display text-lg font-bold text-slate-900">{c.t}</h3>
+                  <p className="mt-2 text-sm text-slate-600 leading-relaxed">{c.d}</p>
                 </motion.div>
               );
             })}
@@ -196,14 +232,11 @@ export default function Home() {
         </div>
       </section>
 
-      {/* AI CREATIVE TEAM */}
-      <section className="py-24">
+      {/* 6 · AGENTIC CREATIVE TEAM + PLATFORM ADAPTATION */}
+      <section className="py-28">
         <div className="max-w-7xl mx-auto px-6">
-          <motion.div {...fade} className="max-w-2xl">
-            <h2 className="font-display text-3xl sm:text-4xl font-bold text-slate-900">Your agentic AI creative team</h2>
-            <p className="mt-4 text-slate-600 text-lg">CreateEQ behaves like a full creative team — not a single prompt response.</p>
-          </motion.div>
-          <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <SectionHeading eyebrow="Under the hood" title="Your agentic AI creative team" subtitle="CreateEQ behaves like a full creative team — not a single prompt response." />
+          <div className="mt-14 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {[
               { icon: FileText, t: "Brief Interpreter" }, { icon: Layers, t: "Content Strategist" },
               { icon: Wand2, t: "Copywriter" }, { icon: Palette, t: "Creative Director" },
@@ -212,34 +245,46 @@ export default function Home() {
             ].map((a, i) => {
               const Icon = a.icon;
               return (
-                <motion.div key={a.t} {...fade} transition={{ duration: 0.4, delay: i * 0.04 }} className="rounded-2xl border border-slate-200 p-5 hover:shadow-md transition-shadow">
+                <motion.div key={a.t} {...fade} transition={{ duration: 0.4, delay: i * 0.04 }} className="rounded-2xl border border-slate-200 p-5 hover:shadow-md hover:border-[#B7C2FF] transition-all">
                   <Icon className="h-5 w-5 text-[#4E59FF]" />
                   <p className="mt-3 font-semibold text-sm text-slate-900">{a.t}</p>
                 </motion.div>
               );
             })}
           </div>
+          <motion.div {...fade} className="mt-14 rounded-3xl border border-slate-200 bg-[#F7F8FF] p-8 flex flex-wrap items-center justify-between gap-6">
+            <div className="max-w-md">
+              <h3 className="font-display text-xl font-bold text-slate-900">Genuine platform adaptation</h3>
+              <p className="mt-2 text-sm text-slate-600 leading-relaxed">Not just resizing — CreateEQ rethinks hook, length, tone, CTA and hashtags for each platform's culture.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {PLATFORMS.map((p) => {
+                const Icon = p.icon;
+                return <span key={p.id} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600"><Icon className="h-3.5 w-3.5" /> {p.label}</span>;
+              })}
+            </div>
+          </motion.div>
         </div>
       </section>
 
-      {/* PRICING */}
-      <section id="pricing" className="py-24 bg-[#F7F8FF]">
+      {/* 7 · PRICING */}
+      <section id="pricing" className="py-28 bg-[#F7F8FF] border-y border-slate-100">
         <div className="max-w-7xl mx-auto px-6">
-          <motion.h2 {...fade} className="font-display text-3xl sm:text-4xl font-bold text-slate-900 text-center">Simple, scalable pricing</motion.h2>
-          <div className="mt-14 grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
+          <SectionHeading center eyebrow="Pricing" title="Simple, scalable pricing" subtitle="Start free. Upgrade when your content engine takes off." />
+          <div className="mt-16 grid md:grid-cols-3 gap-6 max-w-5xl mx-auto items-start">
             {[
               { name: "Free", price: "$0", desc: "Experience the core magic.", features: ["Limited carousels & posts", "1 Brand Kit", "Standard export"], cta: "Create Free" },
-              { name: "Pro", price: "$29", desc: "For serious creators.", features: ["Unlimited generations", "Campaign Studio", "High-res export", "Designer Mode"], cta: "Start Pro", featured: true },
+              { name: "Pro", price: "$29", desc: "For serious creators.", features: ["Unlimited generations", "Campaign Studio", "High-res image packs", "Designer Mode"], cta: "Start Pro", featured: true },
               { name: "Agency", price: "$99", desc: "For teams & agencies.", features: ["Everything in Pro", "Multiple brands", "Team collaboration", "Approvals & roles"], cta: "Start Agency" },
             ].map((p) => (
-              <motion.div key={p.name} {...fade} className={`rounded-3xl p-8 border ${p.featured ? "border-[#2962FF] bg-white shadow-xl ring-1 ring-[#2962FF]/20" : "border-slate-200 bg-white"}`}>
+              <motion.div key={p.name} {...fade} className={`rounded-3xl p-8 border ${p.featured ? "border-[#2962FF] bg-white shadow-xl ring-1 ring-[#2962FF]/20 md:-mt-3 md:mb-3" : "border-slate-200 bg-white"}`}>
                 {p.featured && <span className="inline-block mb-3 rounded-full bg-[#F2AE4A] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#0B1657]">Most popular</span>}
                 <h3 className="font-display text-xl font-bold text-slate-900">{p.name}</h3>
                 <p className="mt-1 text-sm text-slate-500">{p.desc}</p>
-                <p className="mt-4 font-display text-4xl font-extrabold text-slate-900">{p.price}<span className="text-base font-medium text-slate-400">/mo</span></p>
+                <p className="mt-5 font-display text-4xl font-extrabold text-slate-900">{p.price}<span className="text-base font-medium text-slate-400">/mo</span></p>
                 <ul className="mt-6 space-y-3">
                   {p.features.map((f) => (
-                    <li key={f} className="flex items-center gap-2 text-sm text-slate-700"><Check className="h-4 w-4 text-[#2962FF]" /> {f}</li>
+                    <li key={f} className="flex items-center gap-2 text-sm text-slate-700"><Check className="h-4 w-4 text-[#2962FF] shrink-0" /> {f}</li>
                   ))}
                 </ul>
                 <button data-testid={`pricing-${p.name.toLowerCase()}-btn`} onClick={() => navigate("/login")} className={`mt-8 w-full rounded-full px-5 py-3 text-sm font-semibold transition-colors ${p.featured ? "bg-[#2962FF] text-white hover:bg-[#1D50E0]" : "bg-[#0B1657] text-white hover:bg-[#16245C]"}`}>
@@ -251,11 +296,11 @@ export default function Home() {
         </div>
       </section>
 
-      {/* FAQ */}
-      <section className="py-24">
+      {/* 8 · FAQ */}
+      <section className="py-28">
         <div className="max-w-3xl mx-auto px-6">
-          <motion.h2 {...fade} className="font-display text-3xl sm:text-4xl font-bold text-slate-900 text-center">Frequently asked</motion.h2>
-          <Accordion type="single" collapsible className="mt-10">
+          <SectionHeading center eyebrow="FAQ" title="Frequently asked" />
+          <Accordion type="single" collapsible className="mt-12">
             {[
               { q: "Is CreateEQ just another AI carousel generator?", a: "No. CreateEQ is an agentic AI content and creative studio. It turns one brief into a complete multi-platform campaign — strategy, copy, imagery, design, brand adaptation and publishing." },
               { q: "Do I need to be a designer?", a: "Not at all. Express Mode creates professional, branded content automatically. When you want more control, Designer Mode is one click away." },
@@ -271,15 +316,15 @@ export default function Home() {
         </div>
       </section>
 
-      {/* FINAL CTA */}
-      <section className="pb-24">
+      {/* 9 · FINAL CTA */}
+      <section className="pb-28">
         <div className="max-w-5xl mx-auto px-6">
-          <div className="rounded-3xl bg-[#0B1657] p-12 text-center relative overflow-hidden">
-            <div className="ceq-grid-bg absolute inset-0 opacity-[0.05]" />
+          <div className="rounded-3xl bg-[#0B1657] p-14 text-center relative overflow-hidden">
+            <div className="ceq-grid-bg absolute inset-0 opacity-[0.06]" />
             <div className="relative">
               <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">One Idea. Every Platform.</h2>
               <p className="mt-4 text-white/70 max-w-xl mx-auto">Create professional social content with an agentic AI creative team — strategy, copy, imagery and design in one workspace.</p>
-              <button data-testid="final-cta-btn" onClick={() => navigate("/login")} className="mt-8 inline-flex items-center gap-2 cta-primary px-8 py-3.5 text-sm font-semibold">
+              <button data-testid="final-cta-btn" onClick={() => navigate("/login")} className="mt-9 inline-flex items-center gap-2 cta-primary px-8 py-3.5 text-sm font-semibold">
                 Create Free <ArrowRight className="h-4 w-4" />
               </button>
             </div>

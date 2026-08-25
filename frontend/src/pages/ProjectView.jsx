@@ -1,18 +1,19 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
   ArrowLeft, Palette, Zap, Download, Copy, Loader2, Wand2, Check,
-  Gauge, Hash, Sparkles, Trash2, Globe, ImageIcon,
+  Gauge, Hash, Sparkles, Trash2, Globe, ImageIcon, FileArchive, CalendarPlus, Lock,
 } from "lucide-react";
 import api from "@/lib/api";
 import CarouselViewer, { SlideCard } from "@/components/CarouselViewer";
 import { platformById, PLATFORMS } from "@/lib/constants";
+import { useJob } from "@/lib/useJob";
 import {
   Tabs, TabsList, TabsTrigger, TabsContent,
 } from "@/components/ui/tabs";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
 
 function DesignPanel({ design, ratio, onChange }) {
@@ -67,6 +68,40 @@ function DesignPanel({ design, ratio, onChange }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function VisualLockPanel({ lock, setLock, onGenerate, job, count }) {
+  const busy = job.status === "queued" || job.status === "running";
+  const inp = "mt-1 w-full rounded-lg border border-[#B7C2FF] px-2.5 py-1.5 text-sm outline-none focus:border-[#2962FF] bg-white";
+  return (
+    <div className="rounded-2xl border border-[#B7C2FF] bg-white p-4 space-y-3" data-testid="visual-lock-panel">
+      <div className="flex items-center gap-2">
+        <Lock className="h-4 w-4 text-[#6A48FF]" />
+        <p className="text-xs font-semibold uppercase tracking-wide text-[#6A48FF]">Visual Consistency Lock</p>
+      </div>
+      <p className="text-xs text-[#6E7492] -mt-1">Generate images for all {count} slides that share the same subject, lighting and palette — so your carousel looks like one coherent set.</p>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <label className="text-xs text-[#6E7492]">Subject
+          <input data-testid="lock-subject" value={lock.subject} onChange={(e) => setLock((l) => ({ ...l, subject: e.target.value }))} placeholder="e.g. a confident female founder in a modern office" className={inp} />
+        </label>
+        <label className="text-xs text-[#6E7492]">Lighting
+          <input data-testid="lock-lighting" value={lock.lighting} onChange={(e) => setLock((l) => ({ ...l, lighting: e.target.value }))} placeholder="Soft natural daylight" className={inp} />
+        </label>
+        <label className="text-xs text-[#6E7492]">Palette
+          <input data-testid="lock-palette" value={lock.palette} onChange={(e) => setLock((l) => ({ ...l, palette: e.target.value }))} placeholder="Navy, warm gold, soft cream" className={inp} />
+        </label>
+        <label className="text-xs text-[#6E7492]">Style
+          <input data-testid="lock-style" value={lock.style} onChange={(e) => setLock((l) => ({ ...l, style: e.target.value }))} placeholder="Editorial photography" className={inp} />
+        </label>
+      </div>
+      {busy && (
+        <div className="h-2 rounded-full bg-[#E6EAFF] overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${job.progress}%`, background: "var(--ceq-grad-cta)" }} /></div>
+      )}
+      <button data-testid="generate-image-pack-btn" onClick={onGenerate} disabled={busy} className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#6A48FF] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 hover:bg-[#5A38E6] transition-colors">
+        {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> {job.stage || "Generating consistent images…"}</> : <><Sparkles className="h-4 w-4" /> Generate consistent images</>}
+      </button>
     </div>
   );
 }
@@ -209,6 +244,13 @@ export default function ProjectView() {
   const [adaptOpen, setAdaptOpen] = useState(false);
   const [adaptTargets, setAdaptTargets] = useState([]);
   const [adapting, setAdapting] = useState(false);
+  const [lock, setLock] = useState({ subject: "", lighting: "Soft natural daylight", palette: "", style: "Editorial photography" });
+  const [schedOpen, setSchedOpen] = useState(false);
+  const [sched, setSched] = useState({ date: new Date().toISOString().slice(0, 10), time: "09:00", status: "planned" });
+  const [schedBusy, setSchedBusy] = useState(false);
+  const [packBusy, setPackBusy] = useState(false);
+  const exportRef = useRef(null);
+  const imgJob = useJob();
 
   useEffect(() => {
     api.get(`/projects/${id}`).then((r) => setProject(r.data)).catch(() => toast.error("Project not found")).finally(() => setLoading(false));
@@ -278,6 +320,58 @@ export default function ProjectView() {
     }
   };
 
+  const exportImagePack = async () => {
+    const slides = content.slides || [];
+    if (!slides.length || !exportRef.current) return;
+    setPackBusy(true);
+    const t = toast.loading("Rendering high-res image pack…");
+    try {
+      const { toPng } = await import("html-to-image");
+      const JSZip = (await import("jszip")).default;
+      const zip = new JSZip();
+      const nodes = exportRef.current.querySelectorAll("[data-export-slide]");
+      for (let i = 0; i < nodes.length; i++) {
+        const dataUrl = await toPng(nodes[i], { pixelRatio: 2, cacheBust: true, skipFonts: true });
+        const base64 = dataUrl.split(",")[1];
+        zip.file(`slide-${String(i + 1).padStart(2, "0")}.png`, base64, { base64: true });
+      }
+      const blob = await zip.generateAsync({ type: "blob" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `${project.title.replace(/\s+/g, "-")}-image-pack.zip`; a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${nodes.length} PNG slides`, { id: t });
+    } catch (e) {
+      toast.error("Image pack export failed", { id: t });
+    } finally { setPackBusy(false); }
+  };
+
+  const generateImages = () => {
+    imgJob.start("project-images", {
+      subject: lock.subject, lighting: lock.lighting, palette: lock.palette, style: lock.style,
+    }, {
+      onDone: async () => {
+        toast.success("Consistent image pack generated");
+        const r = await api.get(`/projects/${id}`);
+        setProject(r.data);
+      },
+      onError: (e) => toast.error(e || "Image generation failed"),
+    });
+  };
+
+  const saveSchedule = async () => {
+    setSchedBusy(true);
+    try {
+      await api.post("/schedule", {
+        project_id: id, title: project.title, platform: project.platform || (project.platforms || [])[0] || "LinkedIn",
+        date: sched.date, time: sched.time, status: sched.status,
+      });
+      toast.success("Added to your content calendar");
+      setSchedOpen(false);
+    } catch (e) { toast.error("Could not schedule"); }
+    finally { setSchedBusy(false); }
+  };
+
   const remove = async () => {
     await api.delete(`/projects/${id}`);
     toast.success("Deleted");
@@ -336,6 +430,14 @@ export default function ProjectView() {
               <Download className="h-4 w-4" /> Export PDF
             </button>
           )}
+          {!isCampaign && (
+            <button data-testid="export-pack-btn" onClick={exportImagePack} disabled={packBusy} className="inline-flex items-center gap-2 rounded-full border border-[#B7C2FF] bg-white px-4 py-2 text-sm font-semibold text-[#2962FF] hover:bg-[#F7F8FF] disabled:opacity-60">
+              {packBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileArchive className="h-4 w-4" />} Image Pack
+            </button>
+          )}
+          <button data-testid="schedule-project-btn" onClick={() => setSchedOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            <CalendarPlus className="h-4 w-4" /> Schedule
+          </button>
           <button data-testid="export-btn" onClick={exportJson} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             <Download className="h-4 w-4" /> Export JSON
           </button>
@@ -427,6 +529,7 @@ export default function ProjectView() {
               <div className="space-y-5">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#6A48FF]"><Palette className="h-4 w-4" /> Designer Mode — edit every slide</div>
                 <DesignPanel design={design} ratio={ratioOverride} onChange={updateDesign} />
+                <VisualLockPanel lock={lock} setLock={setLock} onGenerate={generateImages} job={imgJob} count={(content.slides || []).length} />
                 {(content.slides || []).map((s, i) => (
                   <DesignerSlide key={s.id || i} slide={s} index={i} platform={project.platform} brandId={project.brand_id} projectId={id} design={design} ratio={ratioOverride} onChange={updateSlide} />
                 ))}
@@ -482,6 +585,40 @@ export default function ProjectView() {
           </button>
         </DialogContent>
       </Dialog>
+
+      {/* Schedule dialog */}
+      <Dialog open={schedOpen} onOpenChange={setSchedOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Schedule this post</DialogTitle>
+            <DialogDescription>Plan it on your content calendar. No account connection needed.</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs text-[#6E7492]">Date
+              <input data-testid="sched-date" type="date" value={sched.date} onChange={(e) => setSched((s) => ({ ...s, date: e.target.value }))} className="mt-1 w-full rounded-lg border border-[#B7C2FF] px-3 py-2 text-sm outline-none focus:border-[#2962FF]" />
+            </label>
+            <label className="text-xs text-[#6E7492]">Time
+              <input data-testid="sched-time" type="time" value={sched.time} onChange={(e) => setSched((s) => ({ ...s, time: e.target.value }))} className="mt-1 w-full rounded-lg border border-[#B7C2FF] px-3 py-2 text-sm outline-none focus:border-[#2962FF]" />
+            </label>
+          </div>
+          <DialogFooter className="mt-2">
+            <button data-testid="sched-save" onClick={saveSchedule} disabled={schedBusy} className="w-full inline-flex items-center justify-center gap-2 cta-primary px-5 py-2.5 text-sm font-semibold disabled:opacity-60">
+              {schedBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4" />} Add to calendar
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Hidden high-res render surface for Image Pack export */}
+      {!isCampaign && (content.slides || []).length > 0 && (
+        <div ref={exportRef} aria-hidden="true" style={{ position: "fixed", left: -99999, top: 0, pointerEvents: "none", opacity: 0 }}>
+          {(content.slides || []).map((s, i) => (
+            <div key={s.id || i} data-export-slide style={{ width: 1080, marginBottom: 8 }}>
+              <SlideCard slide={s} index={i} ratio={ratioOverride} accent={content.accent || plat.color} design={design} />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

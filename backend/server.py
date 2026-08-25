@@ -16,6 +16,7 @@ from datetime import datetime, timezone, timedelta
 import ai_service
 import storage
 import templateeq
+import industry_system
 import asyncio
 
 ROOT_DIR = Path(__file__).parent
@@ -741,6 +742,7 @@ def _template_card(t: dict) -> dict:
         "language": (t.get("localization") or {}).get("default", "en"), "isPremium": t.get("isPremium", False),
         "lifecycleStatus": t.get("lifecycleStatus"), "priority": t.get("priority"),
         "licenseSource": t.get("licenseSource"), "useCount": t.get("useCount", 0),
+        "coverImageUrl": t.get("coverImageUrl"),
         "preview": preview,
     }
 
@@ -1077,6 +1079,47 @@ async def _run_generation_job(job_id: str):
             await db.projects.insert_one(camp)
             await _log_usage(user_id, "campaign", ai_service.MODEL_HIGH)
             result = {"project_id": camp["id"]}
+        elif kind == "template-cover":
+            t = await db.templates.find_one({"id": payload.get("template_id")}, {"_id": 0})
+            if not t:
+                raise ValueError("Template not found")
+            await _job_set(job_id, progress=40, stage="Creating cover art")
+            url = await _generate_and_store_cover(t, force=payload.get("force", False))
+            result = {"url": url}
+
+        elif kind == "project-images":
+            proj = await db.projects.find_one({"id": payload.get("project_id")}, {"_id": 0})
+            if not proj:
+                raise ValueError("Project not found")
+            content = proj.get("content", {})
+            slides = content.get("slides", [])
+            lock = payload.get("visual_lock", {}) or {}
+            industry = proj.get("generatedIndustry") or content.get("industry") or ""
+            brand = await _get_brand(user_id, proj.get("brand_id"))
+            idxs = lock.get("slide_indices")
+            targets = idxs if idxs else list(range(len(slides)))
+            done = 0
+            for i in targets:
+                if not (0 <= i < len(slides)):
+                    continue
+                s = slides[i]
+                seed = s.get("imagePrompt") or s.get("visualConcept") or s.get("headline") or ""
+                prompt = industry_system.image_prompt_for(industry, "", seed_prompt=seed, brand=brand, visual_lock=lock)
+                try:
+                    img = await ai_service.generate_image_bytes(prompt)
+                    path = f"{storage.APP_NAME}/images/{user_id}/{uuid.uuid4().hex}.png"
+                    url = await _store_image_record(path, img, user_id, {"kind": "slide-image", "project_id": proj["id"]})
+                    slides[i]["imageAsset"] = url
+                    await _log_usage(user_id, "image", "gpt-image-1")
+                except Exception as ie:
+                    logger.error(f"slide image failed idx {i}: {ie}")
+                done += 1
+                await _job_set(job_id, progress=5 + int(90 * done / max(1, len(targets))), stage=f"Generated {done}/{len(targets)} images")
+            content["slides"] = slides
+            content["visualLock"] = lock
+            await db.projects.update_one({"id": proj["id"]}, {"$set": {"content": content, "modified_at": iso(now_utc())}})
+            result = {"project_id": proj["id"], "generated": done}
+
         else:
             raise ValueError(f"Unknown job kind: {kind}")
 
@@ -1088,7 +1131,7 @@ async def _run_generation_job(job_id: str):
 
 @api_router.post("/jobs")
 async def start_job(payload: JobStartInput, user: User = Depends(get_current_user)):
-    if payload.kind not in ("template-generate", "generate-similar", "campaign-generate"):
+    if payload.kind not in ("template-generate", "generate-similar", "campaign-generate", "template-cover", "project-images"):
         raise HTTPException(status_code=400, detail="Invalid job kind")
     job = {"id": f"job_{uuid.uuid4().hex[:12]}", "user_id": user.user_id, "kind": payload.kind,
            "payload": payload.payload, "status": "queued", "progress": 0, "stage": "Queued",
@@ -1157,6 +1200,147 @@ async def expand_campaign(id_or_slug: str, payload: TemplateActionInput, user: U
     asyncio.create_task(_run_generation_job(job["id"]))
     await _track(user.user_id, "campaign_from_template", {"templateId": t["templateId"]})
     return {"job_id": job["id"], "status": "queued"}
+
+
+# ---------------- Template Cover Art (industry-aware AI) ----------------
+async def _store_image_record(path: str, img_bytes: bytes, user_id: str | None, meta: dict):
+    storage.put_object(path, img_bytes, "image/png")
+    await db.files.update_one(
+        {"storage_path": path},
+        {"$set": {"storage_path": path, "content_type": "image/png", "is_deleted": False,
+                  "user_id": user_id, "updated_at": iso(now_utc()), **meta}},
+        upsert=True)
+    return f"/api/files/{path}"
+
+
+async def _generate_and_store_cover(template: dict, force: bool = False) -> str:
+    if template.get("coverImageUrl") and not force:
+        return template["coverImageUrl"]
+    industry = template.get("industry", "")
+    sub = template.get("subindustry", "")
+    seed = template.get("imagePromptSeed") or (template.get("pages") or [{}])[0].get("imagePrompt", "")
+    prompt = industry_system.image_prompt_for(industry, sub, seed_prompt=seed)
+    img = await ai_service.generate_image_bytes(prompt)
+    path = f"{storage.APP_NAME}/covers/{template['id']}.png"
+    url = await _store_image_record(path, img, None, {"kind": "template-cover", "templateId": template.get("templateId")})
+    await db.templates.update_one({"id": template["id"]},
+                                  {"$set": {"coverImageUrl": url, "coverGeneratedAt": iso(now_utc())}})
+    return url
+
+
+@api_router.post("/templates/{id_or_slug}/cover")
+async def start_template_cover(id_or_slug: str, user: User = Depends(get_current_user)):
+    t = await _get_published_template(id_or_slug, user)
+    if t.get("coverImageUrl"):
+        return {"url": t["coverImageUrl"], "cached": True}
+    job = {"id": f"job_{uuid.uuid4().hex[:12]}", "user_id": user.user_id, "kind": "template-cover",
+           "payload": {"template_id": t["id"]}, "status": "queued", "progress": 0, "stage": "Queued",
+           "result": None, "error": None, "retry_count": 0,
+           "created_at": iso(now_utc()), "updated_at": iso(now_utc())}
+    await db.generation_jobs.insert_one(job)
+    asyncio.create_task(_run_generation_job(job["id"]))
+    return {"job_id": job["id"], "status": "queued"}
+
+
+async def _run_cover_batch(scope: str, force: bool):
+    query = {"lifecycleStatus": templateeq.STATUS_PUBLISHED}
+    if not force:
+        query["coverImageUrl"] = {"$in": [None, ""]}
+    if scope == "curated":
+        # one hero template per industry (lowest templateId)
+        industries = await db.templates.distinct("industry", {"lifecycleStatus": templateeq.STATUS_PUBLISHED})
+        picks = []
+        for ind in industries:
+            q = {"industry": ind, "lifecycleStatus": templateeq.STATUS_PUBLISHED}
+            if not force:
+                q["coverImageUrl"] = {"$in": [None, ""]}
+            doc = await db.templates.find_one(q, {"_id": 0}, sort=[("templateId", 1)])
+            if doc:
+                picks.append(doc)
+        targets = picks
+    else:
+        targets = await db.templates.find(query, {"_id": 0}).to_list(500)
+    done = 0
+    for t in targets:
+        try:
+            await _generate_and_store_cover(t, force=force)
+            done += 1
+        except Exception as e:
+            logger.error(f"cover batch failed for {t.get('templateId')}: {e}")
+    await db.app_meta.update_one({"key": "cover_batch"}, {"$set": {"key": "cover_batch", "scope": scope, "done": done, "at": iso(now_utc())}}, upsert=True)
+    logger.info(f"Cover batch ({scope}) generated {done} covers")
+
+
+@api_router.post("/admin/templates/generate-covers")
+async def admin_generate_covers(scope: str = Query("curated"), force: bool = Query(False), admin: User = Depends(require_admin)):
+    asyncio.create_task(_run_cover_batch(scope, force))
+    return {"ok": True, "started": True, "scope": scope}
+
+
+# ---------------- Visual Consistency Lock (campaign image pack) ----------------
+class VisualLockInput(BaseModel):
+    subject: Optional[str] = ""
+    lighting: Optional[str] = ""
+    palette: Optional[str] = ""
+    style: Optional[str] = ""
+    slide_indices: Optional[List[int]] = None
+
+
+@api_router.post("/projects/{project_id}/generate-images")
+async def start_project_images(project_id: str, payload: VisualLockInput, user: User = Depends(get_current_user)):
+    proj = await db.projects.find_one({"id": project_id, "user_id": user.user_id}, {"_id": 0})
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    job = {"id": f"job_{uuid.uuid4().hex[:12]}", "user_id": user.user_id, "kind": "project-images",
+           "payload": {"project_id": project_id, "visual_lock": payload.model_dump()},
+           "status": "queued", "progress": 0, "stage": "Queued", "result": None, "error": None,
+           "retry_count": 0, "created_at": iso(now_utc()), "updated_at": iso(now_utc())}
+    await db.generation_jobs.insert_one(job)
+    asyncio.create_task(_run_generation_job(job["id"]))
+    return {"job_id": job["id"], "status": "queued"}
+
+
+# ---------------- Content Calendar (internal scheduling) ----------------
+class ScheduleInput(BaseModel):
+    project_id: Optional[str] = None
+    title: str
+    platform: str = "LinkedIn"
+    date: str            # YYYY-MM-DD
+    time: str = "09:00"  # HH:MM
+    status: str = "planned"   # planned | ready | published
+    note: Optional[str] = ""
+
+
+@api_router.get("/schedule")
+async def list_schedule(user: User = Depends(get_current_user)):
+    docs = await db.scheduled_posts.find({"user_id": user.user_id}, {"_id": 0}).sort("date", 1).to_list(1000)
+    return docs
+
+
+@api_router.post("/schedule")
+async def create_schedule(payload: ScheduleInput, user: User = Depends(get_current_user)):
+    doc = {"id": f"sch_{uuid.uuid4().hex[:10]}", "user_id": user.user_id, **payload.model_dump(),
+           "created_at": iso(now_utc()), "modified_at": iso(now_utc())}
+    await db.scheduled_posts.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.put("/schedule/{sid}")
+async def update_schedule(sid: str, payload: dict, user: User = Depends(get_current_user)):
+    existing = await db.scheduled_posts.find_one({"id": sid, "user_id": user.user_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Scheduled post not found")
+    allowed = {k: payload[k] for k in ("title", "platform", "date", "time", "status", "note", "project_id") if k in payload}
+    allowed["modified_at"] = iso(now_utc())
+    await db.scheduled_posts.update_one({"id": sid}, {"$set": allowed})
+    return await db.scheduled_posts.find_one({"id": sid}, {"_id": 0})
+
+
+@api_router.delete("/schedule/{sid}")
+async def delete_schedule(sid: str, user: User = Depends(get_current_user)):
+    await db.scheduled_posts.delete_one({"id": sid, "user_id": user.user_id})
+    return {"ok": True}
 
 
 @api_router.get("/design/meta")

@@ -50,6 +50,8 @@ function BrandPickDialog({ open, onOpenChange, brands, onConfirm, title, cta, bu
 
 function TemplateCard({ t, brands, onFav, onUse, onApplyBrand, onSimilar, onPreview }) {
   const preview = t.preview?.[0] || { headline: t.name, body: t.useCase, purpose: t.industry };
+  const BACKEND = process.env.REACT_APP_BACKEND_URL;
+  const cover = t.coverImageUrl ? (t.coverImageUrl.startsWith("/api") ? `${BACKEND}${t.coverImageUrl}` : t.coverImageUrl) : null;
   return (
     <motion.div
       data-testid={`tpl-card-${t.templateId}`}
@@ -58,9 +60,20 @@ function TemplateCard({ t, brands, onFav, onUse, onApplyBrand, onSimilar, onPrev
     >
       <div className="relative p-3 pb-0">
         <div className="relative cursor-pointer" onClick={() => onPreview(t)}>
-          <div className="max-w-full">
-            <SlideCard index={0} compact ratio="4/5" accent="#2962FF" slide={preview} />
-          </div>
+          {cover ? (
+            <div className="relative w-full overflow-hidden rounded-2xl" style={{ aspectRatio: "4 / 5" }}>
+              <img src={cover} alt={t.name} className="absolute inset-0 h-full w-full object-cover" />
+              <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(11,22,87,0.05) 0%, rgba(11,22,87,0.55) 100%)" }} />
+              <div className="absolute bottom-3 left-3 right-3">
+                <p className="text-white font-extrabold leading-tight text-lg line-clamp-3 drop-shadow">{preview.headline}</p>
+              </div>
+              <span className="absolute top-3 left-3 rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#6A48FF]">AI Cover</span>
+            </div>
+          ) : (
+            <div className="max-w-full">
+              <SlideCard index={0} compact ratio="4/5" accent="#2962FF" slide={preview} />
+            </div>
+          )}
           <div className="absolute inset-3 rounded-2xl bg-[#0B1657]/0 group-hover:bg-[#0B1657]/25 transition-colors flex items-center justify-center">
             <span className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#0B1657]"><Eye className="h-3.5 w-3.5" /> Preview</span>
           </div>

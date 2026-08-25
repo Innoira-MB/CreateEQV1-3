@@ -1,7 +1,7 @@
 import React from "react";
 import "@/index.css";
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
-import { LayoutTemplate, Image, Calendar, BarChart3, Lightbulb, Settings } from "lucide-react";
+import { Image, BarChart3, Lightbulb, Settings } from "lucide-react";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/context/AuthContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -22,6 +22,7 @@ import TemplateGenerate from "@/pages/TemplateGenerate";
 import AdminTemplates from "@/pages/AdminTemplates";
 import Repurpose from "@/pages/Repurpose";
 import ImageStudio from "@/pages/ImageStudio";
+import Calendar from "@/pages/Calendar";
 import ComingSoon from "@/pages/ComingSoon";
 
 const shell = (el) => (
@@ -53,7 +54,7 @@ function AppRouter() {
       <Route path="/templates/:slug" element={shell(<TemplateDetail />)} />
       <Route path="/admin/templates" element={shell(<AdminTemplates />)} />
       <Route path="/assets" element={shell(<ComingSoon title="Asset Library" description="Store logos, product images, generated visuals and campaign assets with folders and tags." icon={Image} features={["Folders", "Tags", "Search", "Generated images"]} />)} />
-      <Route path="/calendar" element={shell(<ComingSoon title="Content Calendar" description="Plan, schedule and publish across every platform from one calendar." icon={Calendar} features={["Monthly", "Weekly", "Scheduling"]} />)} />
+      <Route path="/calendar" element={shell(<Calendar />)} />
       <Route path="/analytics" element={shell(<ComingSoon title="Analytics" description="Track impressions, engagement and winning patterns once your accounts are connected." icon={BarChart3} features={["Engagement", "Reach", "Winning patterns"]} />)} />
       <Route path="/ideas" element={shell(<ComingSoon title="Inspirations & Ideas" description="Generate content ideas and 30-day content plans tailored to your industry." icon={Lightbulb} features={["Idea engine", "30-day plan"]} />)} />
       <Route path="/settings" element={shell(<ComingSoon title="Settings" description="Workspace, team, billing and integration settings." icon={Settings} features={["Workspace", "Billing", "Team"]} />)} />
