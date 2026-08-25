@@ -86,7 +86,7 @@ export default function Home() {
           </div>
           <motion.div {...fade} className="ceq-float">
             <div className="relative rounded-3xl ceq-glass p-3 shadow-2xl">
-              <img src="https://static.prod-images.emergentagent.com/jobs/407a2376-b64b-4d39-b757-a1f317563405/images/6394ea8bf3e9db229810431874909477152a61e874a46909c5f05aba1b1288b1.jpeg" alt="One brief transforming into a complete multi-platform social campaign" className="w-full rounded-2xl object-cover" />
+              <img src="https://static.prod-images.emergentagent.com/jobs/407a2376-b64b-4d39-b757-a1f317563405/images/aefab5fc2f8ea329501b011be6decb5bc73397fe4061d3ab96b6eec2104445f4.jpeg" alt="One brief transforming into a complete multi-platform social campaign" className="w-full rounded-2xl object-cover" />
               <div className="absolute -bottom-4 -left-4 rounded-2xl bg-[#0B1657] px-4 py-3 shadow-xl">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F2AE4A]">One brief</p>
                 <p className="text-sm font-semibold text-white">Every platform</p>

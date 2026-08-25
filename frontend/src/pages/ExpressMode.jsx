@@ -25,11 +25,14 @@ export default function ExpressMode() {
   const [platform, setPlatform] = useState("LinkedIn");
   const [brandId, setBrandId] = useState(null);
   const [brands, setBrands] = useState([]);
+  const [ratio, setRatio] = useState("4/5");
+  const [sizePresets, setSizePresets] = useState([]);
   const [generating, setGenerating] = useState(false);
   const [stageIdx, setStageIdx] = useState(0);
 
   useEffect(() => {
     api.get("/brands").then((r) => setBrands(r.data)).catch(() => {});
+    api.get("/design/meta").then((r) => setSizePresets(r.data.sizePresets || [])).catch(() => {});
   }, []);
 
   const next = () => {
@@ -45,7 +48,7 @@ export default function ExpressMode() {
     try {
       const res = await api.post("/express/generate", {
         idea, goal, platform, format, brand_id: brandId,
-        slide_count: format === "carousel" ? 7 : 1, template,
+        slide_count: format === "carousel" ? 7 : 1, template, ratio,
       });
       clearInterval(timer);
       toast.success("Your content is ready!");
@@ -161,6 +164,21 @@ export default function ExpressMode() {
                       </button>
                     );
                   })}
+                </div>
+                <div className="mt-6">
+                  <h3 className="text-sm font-semibold text-slate-900">Choose a size</h3>
+                  <p className="mt-0.5 text-xs text-slate-500">Pick the format that fits your business goal.</p>
+                  <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {sizePresets.map((s) => (
+                      <button key={s.id} data-testid={`size-${s.id}`} onClick={() => setRatio(s.ratio)} className={`text-left rounded-xl border px-3 py-2.5 transition-colors ${ratio === s.ratio ? "border-[#2962FF] bg-[#2962FF]/5" : "border-slate-200 hover:border-slate-300"}`}>
+                        <span className={`text-xs font-semibold ${ratio === s.ratio ? "text-[#2962FF]" : "text-slate-700"}`}>{s.label}</span>
+                        <span className="block text-[10px] text-slate-400 mt-0.5">{s.platforms.slice(0, 3).join(", ")}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {sizePresets.find((s) => s.ratio === ratio) && (
+                    <p className="mt-2 text-[11px] text-[#2962FF]" data-testid="express-size-hint">💡 {sizePresets.find((s) => s.ratio === ratio).rec}</p>
+                  )}
                 </div>
               </div>
             )}

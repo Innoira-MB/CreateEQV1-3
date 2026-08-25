@@ -250,6 +250,34 @@ export default function ProjectView() {
     toast.success("Exported JSON");
   };
 
+  const exportPdf = async () => {
+    const slides = content.slides || [];
+    if (!slides.length) return;
+    const t = toast.loading("Building PDF…");
+    try {
+      const { jsPDF } = await import("jspdf");
+      const [rw, rh] = (design.ratio || plat.ratio || "4/5").split("/").map(Number);
+      const W = 1080, H = Math.round(W * (rh / rw));
+      const doc = new jsPDF({ orientation: W >= H ? "landscape" : "portrait", unit: "px", format: [W, H] });
+      const hexOf = (s) => (s && s.match(/#[0-9a-fA-F]{6}/) ? s.match(/#[0-9a-fA-F]{6}/)[0] : "#0B1657");
+      slides.forEach((s, i) => {
+        if (i > 0) doc.addPage([W, H], W >= H ? "landscape" : "portrait");
+        doc.setFillColor(hexOf(s.bg)); doc.rect(0, 0, W, H, "F");
+        doc.setTextColor("#FFFFFF");
+        doc.setFont("helvetica", "bold"); doc.setFontSize(46);
+        doc.text(doc.splitTextToSize(s.headline || "", W - 140), 70, 200);
+        if (s.body) { doc.setFont("helvetica", "normal"); doc.setFontSize(24); doc.text(doc.splitTextToSize(s.body, W - 140), 70, 340); }
+        (s.bullets || []).forEach((b, bi) => { doc.setFontSize(22); doc.text("• " + b, 70, 460 + bi * 44); });
+        if (s.cta) { doc.setFillColor(hexOf(s.accent || content.accent || "#2962FF")); doc.roundedRect(70, H - 130, Math.min(360, 40 + (s.cta.length * 14)), 54, 12, 12, "F"); doc.setTextColor("#FFFFFF"); doc.setFontSize(22); doc.text(s.cta, 92, H - 96); }
+        if (design.showLogo !== false) { doc.setTextColor("#FFFFFF"); doc.setFontSize(18); doc.text(design.brandName || "CreateEQ", W - 200, H - 96); }
+      });
+      doc.save(`${project.title.replace(/\s+/g, "-")}.pdf`);
+      toast.success("Exported PDF", { id: t });
+    } catch (e) {
+      toast.error("PDF export failed", { id: t });
+    }
+  };
+
   const remove = async () => {
     await api.delete(`/projects/${id}`);
     toast.success("Deleted");
@@ -303,8 +331,13 @@ export default function ProjectView() {
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save
             </button>
           )}
+          {!isCampaign && (
+            <button data-testid="export-pdf-btn" onClick={exportPdf} className="inline-flex items-center gap-2 rounded-full cta-primary px-4 py-2 text-sm font-semibold">
+              <Download className="h-4 w-4" /> Export PDF
+            </button>
+          )}
           <button data-testid="export-btn" onClick={exportJson} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-            <Download className="h-4 w-4" /> Export
+            <Download className="h-4 w-4" /> Export JSON
           </button>
           <button data-testid="delete-project-btn" onClick={remove} className="h-9 w-9 rounded-full border border-slate-200 bg-white flex items-center justify-center hover:bg-red-50 hover:border-red-200 group">
             <Trash2 className="h-4 w-4 text-slate-400 group-hover:text-red-500" />

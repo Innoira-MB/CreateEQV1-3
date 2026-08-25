@@ -98,6 +98,7 @@ class ExpressGenerateInput(BaseModel):
     brand_id: Optional[str] = None
     slide_count: int = 7
     template: Optional[str] = None
+    ratio: Optional[str] = None
 
 
 class CampaignGenerateInput(BaseModel):
@@ -347,6 +348,10 @@ async def express_generate(payload: ExpressGenerateInput, user: User = Depends(g
     except Exception as e:
         logger.exception("express generate failed")
         raise HTTPException(status_code=502, detail=f"AI generation failed: {e}")
+
+    content.setdefault("design", dict(templateeq.DEFAULT_DESIGN))
+    if payload.ratio:
+        content["design"]["ratio"] = payload.ratio
 
     project = {
         "id": f"proj_{uuid.uuid4().hex[:10]}",
