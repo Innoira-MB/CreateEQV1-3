@@ -19,13 +19,13 @@ export default function Login() {
 
   return (
     <div className="min-h-screen grid lg:grid-cols-2 bg-white">
-      <div className="hidden lg:flex flex-col justify-between p-12 bg-[#00193E] text-white relative overflow-hidden">
+      <div className="hidden lg:flex flex-col justify-between p-12 bg-[#0B1657] text-white relative overflow-hidden">
         <div className="ceq-grid-bg absolute inset-0 opacity-[0.05]" />
         <button data-testid="login-back-home" onClick={() => navigate("/")} className="relative flex items-center gap-2 text-white/70 hover:text-white text-sm w-fit">
           <ArrowLeft className="h-4 w-4" /> Back to home
         </button>
         <div className="relative">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#3196EF] mb-6">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#2962FF] mb-6">
             <Sparkles className="h-4 w-4" /> Innoira Agentic Suite
           </div>
           <h1 className="font-display text-4xl xl:text-5xl font-extrabold leading-[1.1]">
@@ -41,8 +41,8 @@ export default function Login() {
       <div className="flex items-center justify-center p-8">
         <div className="w-full max-w-sm">
           <div className="flex items-center gap-2 mb-8 lg:hidden">
-            <div className="h-9 w-9 rounded-xl bg-[#00193E] flex items-center justify-center">
-              <Sparkles className="h-5 w-5 text-[#3196EF]" />
+            <div className="h-9 w-9 rounded-xl bg-[#0B1657] flex items-center justify-center">
+              <Sparkles className="h-5 w-5 text-[#2962FF]" />
             </div>
             <span className="font-display font-bold text-lg">CreateEQ</span>
           </div>

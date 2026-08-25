@@ -1,8 +1,10 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Response
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Response, UploadFile, File, Form, Header, Query
+from fastapi.responses import Response as FastAPIResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
+import io
 import logging
 import uuid
 import httpx
@@ -12,6 +14,7 @@ from typing import List, Optional, Any
 from datetime import datetime, timezone, timedelta
 
 import ai_service
+import storage
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -85,6 +88,7 @@ class ExpressGenerateInput(BaseModel):
     format: str = "carousel"  # carousel | post
     brand_id: Optional[str] = None
     slide_count: int = 7
+    template: Optional[str] = None
 
 
 class CampaignGenerateInput(BaseModel):
@@ -93,6 +97,20 @@ class CampaignGenerateInput(BaseModel):
     platforms: List[str] = ["LinkedIn", "Instagram", "X"]
     brand_id: Optional[str] = None
     asset_types: List[str] = []
+    template: Optional[str] = None
+
+
+class AdaptInput(BaseModel):
+    platforms: List[str]
+
+
+class ImageGenInput(BaseModel):
+    concept: str
+    style: Optional[str] = None
+    enhance: bool = True
+    project_id: Optional[str] = None
+    slide_index: Optional[int] = None
+    size: str = "1024x1024"
 
 
 class SlideRegenInput(BaseModel):
@@ -271,10 +289,10 @@ async def express_generate(payload: ExpressGenerateInput, user: User = Depends(g
     goal = "high engagement" if payload.goal == "Let CreateEQ Decide" else payload.goal
     try:
         if payload.format == "post":
-            content = await ai_service.generate_post(payload.idea, goal, payload.platform, brand)
+            content = await ai_service.generate_post(payload.idea, goal, payload.platform, brand, payload.template)
         else:
             content = await ai_service.generate_carousel(
-                payload.idea, goal, payload.platform, brand, payload.slide_count)
+                payload.idea, goal, payload.platform, brand, payload.slide_count, payload.template)
     except Exception as e:
         logger.exception("express generate failed")
         raise HTTPException(status_code=502, detail=f"AI generation failed: {e}")
@@ -304,7 +322,7 @@ async def campaign_generate(payload: CampaignGenerateInput, user: User = Depends
     brand = await _get_brand(user.user_id, payload.brand_id)
     try:
         content = await ai_service.generate_campaign(
-            payload.brief, payload.goal, payload.platforms, brand, payload.asset_types)
+            payload.brief, payload.goal, payload.platforms, brand, payload.asset_types, payload.template)
     except Exception as e:
         logger.exception("campaign generate failed")
         raise HTTPException(status_code=502, detail=f"AI generation failed: {e}")
@@ -347,6 +365,209 @@ async def writing_command(payload: WritingCommandInput, user: User = Depends(get
         raise HTTPException(status_code=502, detail=f"AI generation failed: {e}")
 
 
+# ---------------- Adapt Everywhere ----------------
+@api_router.post("/projects/{project_id}/adapt")
+async def adapt_project(project_id: str, payload: AdaptInput, user: User = Depends(get_current_user)):
+    source = await db.projects.find_one({"id": project_id, "user_id": user.user_id, "type": "project"}, {"_id": 0})
+    if not source:
+        raise HTTPException(status_code=404, detail="Project not found")
+    brand = await _get_brand(user.user_id, source.get("brand_id"))
+    created = []
+    for target in payload.platforms:
+        if target == source.get("platform"):
+            continue
+        try:
+            content = await ai_service.adapt_content(source["content"], source.get("platform", "LinkedIn"), target, brand)
+        except Exception as e:
+            logger.exception("adapt failed")
+            raise HTTPException(status_code=502, detail=f"AI generation failed: {e}")
+        proj = {
+            "id": f"proj_{uuid.uuid4().hex[:10]}",
+            "user_id": user.user_id,
+            "kind": source.get("kind", "carousel"),
+            "type": "project",
+            "title": content.get("projectTitle", source["title"]) + f" · {target}",
+            "platform": target,
+            "goal": source.get("goal"),
+            "brand_id": source.get("brand_id"),
+            "status": "Draft",
+            "adapted_from": project_id,
+            "content": content,
+            "created_at": iso(now_utc()),
+            "modified_at": iso(now_utc()),
+        }
+        await db.projects.insert_one(proj)
+        proj.pop("_id", None)
+        created.append(proj)
+        await _log_usage(user.user_id, "adaptation", ai_service.MODEL_HIGH)
+    return {"created": created}
+
+
+# ---------------- AI Image Studio (GPT Image 1) ----------------
+@api_router.post("/images/generate")
+async def images_generate(payload: ImageGenInput, user: User = Depends(get_current_user)):
+    brand = None
+    prompt = payload.concept
+    try:
+        if payload.enhance:
+            prompt = await ai_service.enhance_image_prompt(payload.concept, brand, payload.style)
+        img_bytes = await ai_service.generate_image_bytes(prompt, payload.style, payload.size)
+    except Exception as e:
+        logger.exception("image generation failed")
+        raise HTTPException(status_code=502, detail=f"Image generation failed: {e}")
+
+    path = f"{storage.APP_NAME}/images/{user.user_id}/{uuid.uuid4().hex}.png"
+    try:
+        result = storage.put_object(path, img_bytes, "image/png")
+        stored_path = result["path"]
+    except Exception as e:
+        logger.exception("storage upload failed")
+        raise HTTPException(status_code=502, detail=f"Storage failed: {e}")
+
+    await db.files.insert_one({
+        "id": f"img_{uuid.uuid4().hex[:10]}",
+        "user_id": user.user_id,
+        "storage_path": stored_path,
+        "content_type": "image/png",
+        "concept": payload.concept,
+        "prompt": prompt,
+        "is_deleted": False,
+        "created_at": iso(now_utc()),
+    })
+    url = f"/api/files/{stored_path}"
+
+    # Optionally attach to a project slide
+    if payload.project_id and payload.slide_index is not None:
+        proj = await db.projects.find_one({"id": payload.project_id, "user_id": user.user_id}, {"_id": 0})
+        if proj:
+            slides = proj.get("content", {}).get("slides", [])
+            if 0 <= payload.slide_index < len(slides):
+                slides[payload.slide_index]["imageAsset"] = url
+                await db.projects.update_one(
+                    {"id": payload.project_id},
+                    {"$set": {"content.slides": slides, "modified_at": iso(now_utc())}})
+    await _log_usage(user.user_id, "image", "gpt-image-1")
+    return {"url": url, "path": stored_path, "prompt": prompt}
+
+
+@api_router.get("/files/{path:path}")
+async def serve_file(path: str, request: Request, auth: Optional[str] = Query(None)):
+    # Auth via cookie (img tags send it same-origin) or ?auth= token
+    token = request.cookies.get("session_token") or auth
+    if not token:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            token = auth_header[7:]
+    session = await db.user_sessions.find_one({"session_token": token}, {"_id": 0}) if token else None
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
+    if not record:
+        raise HTTPException(status_code=404, detail="File not found")
+    try:
+        data, content_type = storage.get_object(path)
+    except Exception:
+        raise HTTPException(status_code=404, detail="File not found")
+    return FastAPIResponse(content=data, media_type=record.get("content_type", content_type))
+
+
+# ---------------- Repurpose Engine ----------------
+def _extract_text_from_bytes(filename: str, data: bytes) -> str:
+    name = (filename or "").lower()
+    if name.endswith(".pdf"):
+        from pypdf import PdfReader
+        reader = PdfReader(io.BytesIO(data))
+        return "\n".join((p.extract_text() or "") for p in reader.pages)
+    if name.endswith(".docx"):
+        import docx
+        doc = docx.Document(io.BytesIO(data))
+        return "\n".join(p.text for p in doc.paragraphs)
+    return data.decode("utf-8", errors="ignore")
+
+
+async def _extract_text_from_url(url: str) -> str:
+    from bs4 import BeautifulSoup
+    async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 CreateEQ"}) as http:
+        r = await http.get(url)
+    soup = BeautifulSoup(r.text, "html.parser")
+    for tag in soup(["script", "style", "nav", "footer", "header", "noscript"]):
+        tag.decompose()
+    title = (soup.title.string if soup.title else "") or ""
+    text = " ".join(soup.get_text(separator=" ").split())
+    return f"{title}\n\n{text}"
+
+
+@api_router.post("/repurpose")
+async def repurpose(
+    user: User = Depends(get_current_user),
+    target: str = Form("carousel"),
+    platform: str = Form("LinkedIn"),
+    platforms: str = Form("LinkedIn,Instagram,X"),
+    goal: str = Form("Awareness"),
+    brand_id: Optional[str] = Form(None),
+    url: Optional[str] = Form(None),
+    text: Optional[str] = Form(None),
+    file: Optional[UploadFile] = File(None),
+):
+    source_text = ""
+    source_label = "content"
+    try:
+        if file is not None:
+            data = await file.read()
+            if len(data) > 15 * 1024 * 1024:
+                raise HTTPException(status_code=400, detail="File too large (max 15MB)")
+            source_text = _extract_text_from_bytes(file.filename, data)
+            source_label = file.filename
+        elif url:
+            source_text = await _extract_text_from_url(url)
+            source_label = url
+        elif text:
+            source_text = text
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Could not read source: {e}")
+
+    source_text = (source_text or "").strip()
+    if len(source_text) < 40:
+        raise HTTPException(status_code=400, detail="Not enough readable content in the source.")
+    source_text = source_text[:9000]
+    brand = await _get_brand(user.user_id, brand_id)
+
+    grounded = ("Use ONLY the information below as the source of truth. Do not invent statistics.\n\nSOURCE:\n" + source_text)
+    try:
+        if target == "campaign":
+            plats = [p.strip() for p in platforms.split(",") if p.strip()]
+            content = await ai_service.generate_campaign(grounded, goal, plats, brand, [])
+            doc = {
+                "id": f"camp_{uuid.uuid4().hex[:10]}", "user_id": user.user_id,
+                "type": "campaign", "kind": "campaign",
+                "title": content.get("campaignTitle", source_label[:60]),
+                "platforms": plats, "goal": goal, "brand_id": brand_id, "status": "Draft",
+                "content": content, "source": source_label,
+                "created_at": iso(now_utc()), "modified_at": iso(now_utc()),
+            }
+            await _log_usage(user.user_id, "repurpose-campaign", ai_service.MODEL_HIGH)
+        else:
+            content = await ai_service.generate_carousel(grounded, goal, platform, brand, 7)
+            doc = {
+                "id": f"proj_{uuid.uuid4().hex[:10]}", "user_id": user.user_id,
+                "type": "project", "kind": "carousel",
+                "title": content.get("projectTitle", source_label[:60]),
+                "platform": platform, "goal": goal, "brand_id": brand_id, "status": "Draft",
+                "content": content, "source": source_label,
+                "created_at": iso(now_utc()), "modified_at": iso(now_utc()),
+            }
+            await _log_usage(user.user_id, "repurpose-carousel", ai_service.MODEL_HIGH)
+    except Exception as e:
+        logger.exception("repurpose failed")
+        raise HTTPException(status_code=502, detail=f"AI generation failed: {e}")
+
+    await db.projects.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
 # ---------------- Usage / Stats ----------------
 async def _log_usage(user_id: str, gen_type: str, model: str):
     await db.ai_usage.insert_one({
@@ -381,6 +602,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+async def startup_event():
+    try:
+        storage.init_storage()
+        logger.info("Object storage initialized")
+    except Exception as e:
+        logger.error(f"Storage init failed: {e}")
 
 
 @app.on_event("shutdown")

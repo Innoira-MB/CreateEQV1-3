@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import {
   Home, PlusCircle, FolderKanban, Megaphone, LayoutTemplate, Palette,
   Image, Calendar, BarChart3, Lightbulb, Users, Settings, Sparkles, LogOut,
+  Wand2, Repeat,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -13,6 +14,8 @@ const NAV = [
   { to: "/dashboard", label: "Home", icon: Home },
   { to: "/create", label: "Create", icon: PlusCircle },
   { to: "/campaign-studio", label: "Campaigns", icon: Megaphone },
+  { to: "/image-studio", label: "AI Images", icon: Wand2 },
+  { to: "/repurpose", label: "Repurpose", icon: Repeat },
   { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/brand-kits", label: "Brand Kits", icon: Palette },
   { to: "/templates", label: "Templates", icon: LayoutTemplate },
@@ -28,12 +31,12 @@ export default function AppShell({ children }) {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex">
+    <div className="min-h-screen bg-[#F7F8FF] flex">
       {/* Sidebar */}
-      <aside className="hidden lg:flex w-64 flex-col fixed inset-y-0 bg-[#00193E] text-white">
+      <aside className="hidden lg:flex w-64 flex-col fixed inset-y-0 bg-[#0B1657] text-white">
         <div className="h-16 flex items-center gap-2 px-6 border-b border-white/10">
           <div className="h-8 w-8 rounded-lg bg-white/10 flex items-center justify-center">
-            <Sparkles className="h-4.5 w-4.5 text-[#3196EF]" />
+            <Sparkles className="h-4.5 w-4.5 text-[#2962FF]" />
           </div>
           <div className="leading-none">
             <span className="font-display font-bold">CreateEQ</span>
@@ -51,7 +54,7 @@ export default function AppShell({ children }) {
                 data-testid={`nav-${item.label.toLowerCase()}`}
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                    isActive ? "bg-[#3196EF] text-white" : "text-white/60 hover:bg-white/10 hover:text-white"
+                    isActive ? "bg-[#2962FF] text-white" : "text-white/60 hover:bg-white/10 hover:text-white"
                   }`
                 }
               >
@@ -65,7 +68,7 @@ export default function AppShell({ children }) {
       {/* Main */}
       <div className="flex-1 lg:ml-64 flex flex-col min-h-screen">
         <header className="h-16 sticky top-0 z-40 backdrop-blur-md bg-white/80 border-b border-slate-200 flex items-center justify-between px-6">
-          <button data-testid="topbar-create-btn" onClick={() => navigate("/create")} className="inline-flex items-center gap-2 rounded-full bg-[#3196EF] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2b86d6] transition-colors">
+          <button data-testid="topbar-create-btn" onClick={() => navigate("/create")} className="inline-flex items-center gap-2 cta-primary px-4 py-2 text-sm font-semibold">
             <PlusCircle className="h-4 w-4" /> Create
           </button>
           <DropdownMenu>
@@ -74,7 +77,7 @@ export default function AppShell({ children }) {
                 {user?.picture ? (
                   <img src={user.picture} alt="" className="h-8 w-8 rounded-full" />
                 ) : (
-                  <div className="h-8 w-8 rounded-full bg-[#00193E] text-white flex items-center justify-center text-sm font-semibold">
+                  <div className="h-8 w-8 rounded-full bg-[#0B1657] text-white flex items-center justify-center text-sm font-semibold">
                     {user?.name?.[0] || "U"}
                   </div>
                 )}

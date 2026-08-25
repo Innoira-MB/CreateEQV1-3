@@ -4,10 +4,12 @@ import os
 import json
 import uuid
 import re
+import base64
 import logging
 from pathlib import Path
 from dotenv import load_dotenv
 from emergentintegrations.llm.chat import LlmChat, UserMessage
+from emergentintegrations.llm.openai.image_generation import OpenAIImageGeneration
 
 load_dotenv(Path(__file__).parent / ".env")
 
@@ -69,6 +71,12 @@ def _brand_block(brand: dict | None) -> str:
     return "\n".join(parts)
 
 
+def _style_line(template: str | None) -> str:
+    if not template:
+        return ""
+    return f"\nSTYLE / TEMPLATE DIRECTION: Follow a '{template}' creative style — reflect it in tone, structure and visual direction."
+
+
 # ---------- CAROUSEL (Express Mode) ----------
 CAROUSEL_SYS = """You are the CreateEQ AI Creative Team — a coordinated set of expert agents
 (Brief Interpreter, Content Strategist, Hook Writer, Copywriter, Creative Director, Layout Designer).
@@ -76,14 +84,14 @@ You turn a single idea into a professional, publish-ready social carousel.
 You NEVER invent fake statistics. You write punchy, human, on-brand copy.
 You ALWAYS respond with ONLY valid minified-friendly JSON, no prose, no markdown fences."""
 
-async def generate_carousel(idea: str, goal: str, platform: str, brand: dict | None, slide_count: int = 7):
+async def generate_carousel(idea: str, goal: str, platform: str, brand: dict | None, slide_count: int = 7, template: str | None = None):
     prompt = f"""Create a {slide_count}-slide {platform} carousel.
 
 IDEA / BRIEF:
 {idea}
 
 GOAL: {goal}
-PLATFORM: {platform}
+PLATFORM: {platform}{_style_line(template)}
 
 BRAND:
 {_brand_block(brand)}
@@ -132,11 +140,11 @@ Keep every slide readable on mobile (never overload text)."""
 POST_SYS = """You are the CreateEQ AI Creative Team. You write a single, high-performing social post.
 Never invent statistics. Respond with ONLY valid JSON."""
 
-async def generate_post(idea: str, goal: str, platform: str, brand: dict | None):
+async def generate_post(idea: str, goal: str, platform: str, brand: dict | None, template: str | None = None):
     prompt = f"""Write a single {platform} post.
 
 IDEA: {idea}
-GOAL: {goal}
+GOAL: {goal}{_style_line(template)}
 BRAND:
 {_brand_block(brand)}
 
@@ -170,7 +178,7 @@ Platform Optimizer -> Quality Agent. You turn ONE brief into a COMPLETE multi-pl
 You adapt content per platform (not just resize). You never invent statistics.
 Respond with ONLY valid JSON, no markdown."""
 
-async def generate_campaign(brief: str, goal: str, platforms: list[str], brand: dict | None, asset_types: list[str]):
+async def generate_campaign(brief: str, goal: str, platforms: list[str], brand: dict | None, asset_types: list[str], template: str | None = None):
     assets_req = ", ".join(asset_types) if asset_types else "a balanced mix of carousels and posts"
     plats = ", ".join(platforms)
     prompt = f"""Build a complete multi-platform social campaign from this ONE brief.
@@ -180,7 +188,7 @@ BRIEF:
 
 GOAL: {goal}
 TARGET PLATFORMS: {plats}
-REQUESTED ASSET TYPES: {assets_req}
+REQUESTED ASSET TYPES: {assets_req}{_style_line(template)}
 
 BRAND:
 {_brand_block(brand)}
@@ -254,3 +262,69 @@ BRAND:
 
 Return JSON: {{"result": "the transformed text"}}"""
     return await _run_json(sys, prompt, MODEL_FAST)
+
+
+# ---------- ADAPT EVERYWHERE ----------
+ADAPT_SYS = """You are the CreateEQ Platform Optimizer agent. You genuinely ADAPT content for a new
+platform — not just resize it. You rethink hook, length, structure, tone, CTA and hashtags to fit the
+target platform's culture and format. Respond with ONLY valid JSON."""
+
+async def adapt_content(source: dict, source_platform: str, target_platform: str, brand: dict | None, slide_count: int = 6):
+    slides_src = source.get("slides", [])
+    prompt = f"""Adapt this {source_platform} {'carousel' if len(slides_src) > 1 else 'post'} for {target_platform}.
+
+SOURCE CONTENT:
+Title: {source.get('projectTitle', '')}
+Caption: {source.get('caption', '')}
+Slides: {json.dumps(slides_src)[:3000]}
+
+TARGET PLATFORM: {target_platform}
+BRAND:
+{_brand_block(brand)}
+
+Genuinely re-craft for {target_platform} conventions (LinkedIn=professional & longer, Instagram=visual & punchy,
+X=very short & thread-friendly, Threads=casual, Facebook=community). Keep the core message and any real facts.
+
+Return JSON in EXACTLY this carousel shape:
+{{
+  "projectTitle": "adapted title",
+  "campaignObjective": "{source.get('campaignObjective','Engagement')}",
+  "audience": "{source.get('audience','')}",
+  "platform": "{target_platform}",
+  "visualDirection": "art direction adapted for {target_platform}",
+  "slides": [ {{"order":1,"purpose":"hook","headline":"...","body":"...","cta":"","visualConcept":"...","layoutType":"cover","imagePrompt":"..."}} ],
+  "caption": "platform-native caption",
+  "shortCaption": "one line",
+  "hashtags": ["#tag"],
+  "altText": "alt text",
+  "createEQScore": {{"overall":0,"hook":0,"clarity":0,"readability":0,"brandAlignment":0,"cta":0,"suggestions":["..."]}}
+}}
+
+Use {slide_count if len(slides_src) > 1 else 1} slide(s)."""
+    data = await _run_json(ADAPT_SYS, prompt, MODEL_HIGH)
+    for i, s in enumerate(data.get("slides", [])):
+        s.setdefault("id", f"slide_{uuid.uuid4().hex[:8]}")
+        s["order"] = i + 1
+    return data
+
+
+# ---------- IMAGE GENERATION (GPT Image 1) ----------
+async def generate_image_bytes(prompt: str, style: str | None = None, size: str = "1024x1024") -> bytes:
+    full_prompt = prompt.strip()
+    if style:
+        full_prompt = f"{full_prompt}. Visual style: {style}. Believable, human-centered, professional — avoid robots, glowing brains, fake holograms or neon clichés."
+    image_gen = OpenAIImageGeneration(api_key=EMERGENT_LLM_KEY)
+    images = await image_gen.generate_images(prompt=full_prompt, model="gpt-image-1", number_of_images=1)
+    if not images:
+        raise ValueError("No image generated")
+    return images[0]
+
+
+async def enhance_image_prompt(concept: str, brand: dict | None, style: str | None) -> str:
+    sys = "You are the CreateEQ Image Director. Turn a concept into ONE vivid, detailed image-generation prompt. Respond with ONLY JSON."
+    prompt = f"""Concept: {concept}
+Style: {style or 'modern professional'}
+Brand: {_brand_block(brand)}
+Return JSON: {{"prompt": "a single detailed image prompt, human-centered, believable, no text overlays"}}"""
+    data = await _run_json(sys, prompt, MODEL_FAST)
+    return data.get("prompt", concept)

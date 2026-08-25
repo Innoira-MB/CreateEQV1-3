@@ -21,23 +21,24 @@ Build **CreateEQ — AI Social Content Studio by Innoira Agentic Suite** ("One I
 - Non-designer founders/marketers (Express Mode), professional marketers (Smart controls), designers/agencies (Designer Mode).
 
 ## Implemented (2026-06-18)
-- Premium public marketing homepage (hero, One Brief section, Express→Designer, How It Works, AI Creative Team, Pricing, FAQ, final CTA).
-- Google login + session auth; protected app shell with full sidebar nav.
-- Dashboard with Magic Create prompt, quick actions, stats, recent projects.
-- **Express Mode** 5-step wizard (Idea→Goal→Platform→Brand→Generate) → real GPT-4o carousel/post → Project view with carousel viewer, CreateEQ Score, captions/hashtags/alt text.
-- **Designer Mode** toggle: inline slide editing + "Ask CreateEQ" AI regenerate (gpt-4o-mini), save, export JSON.
-- **Campaign Studio** (One Brief → Complete Campaign): brief + platforms + asset types → real GPT-4o multi-platform campaign with strategy, per-platform adapted assets, publishing sequence.
-- Brand Kits CRUD (colors, tone, tagline, banned phrases, instructions) applied to generations.
-- Projects grid/list with search/filter/delete.
-- Coming Soon pages for Templates, Assets, Calendar, Analytics, Ideas, Settings (no dead buttons).
+- Premium public marketing homepage; Google login + session auth; app shell with full sidebar.
+- Dashboard, Express Mode wizard, Designer Mode, Campaign Studio, Brand Kits, Projects.
+
+## Implemented (2026-06-25) — Feature batch + Brand refresh
+- **Brand system overhaul** to Innoira palette (Deep Navy #0B1657, Electric Blue #2962FF, Indigo Violet #6A48FF, Premium Gold #F2AE4A, lavender surfaces, radial page bg, glass surfaces). Gradient headline + gradient CTA (`cta-primary`/`cta-secondary`) and premium cards (`ceq-card`) in `index.css`.
+- **AI Image Studio** (`/image-studio`): real GPT Image 1 generation → Emergent Object Storage → served via `/api/files/{path}` (cookie/Bearer/?auth). Style presets + aspect ratios + gallery/download.
+- **Repurpose Engine** (`/repurpose`): PDF/DOCX/TXT upload, URL scrape, or pasted text → source-grounded carousel or full campaign.
+- **Adapt Everywhere**: from any project, genuinely re-craft content per selected platform (new projects).
+- **Template Gallery** (`/templates`): 12 industry templates with category filter → prefill Express Mode with style.
+- **Per-slide image generation** in Designer Mode (attaches imageAsset to slide).
 
 ## Verified
-- 21/21 backend pytest pass; all 3 flagship AI features validated with real GPT-4o; frontend E2E flows pass (BrandKits crash fixed).
+- Iteration 1: 21/21 backend pytest pass; 3 flagship AI features.
+- Iteration 2: all 6 new flows pass E2E with real GPT-4o + GPT Image 1; no regressions. Only a minor Radix Dialog a11y warning (fixed with DialogDescription).
 
 ## Backlog / Remaining
-- **P1**: AI Image Studio (GPT Image 1), Templates engine, Adapt Everywhere, Repurpose engine, Ideas/30-day plan.
-- **P1**: Async job pattern (job_id + polling) for long generations to avoid ingress timeouts at scale.
-- **P2**: Calendar + scheduling, real social publishing, analytics, team/roles/approvals, multilingual + RTL, A/B variations, admin console, Stripe billing.
+- **P1**: Async job pattern (job_id + polling) for long generations (image ~40-60s, campaign ~40s) to avoid ingress timeouts at scale.
+- **P2**: Calendar + scheduling, real social publishing, analytics, team/roles/approvals, multilingual + RTL, A/B variations, admin console, Stripe billing, CSV bulk create, PNG/PDF/ZIP export rendering.
 
 ## Next Tasks
 - AI Image Studio; Templates; Repurpose (PDF/URL → content); async generation jobs.

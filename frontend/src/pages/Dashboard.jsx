@@ -9,14 +9,14 @@ import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 
 const QUICK = [
-  { t: "Complete Campaign", d: "One brief → every platform", icon: Megaphone, to: "/campaign-studio", accent: "#8047F7" },
-  { t: "Carousel", d: "Educational, story, listicle", icon: Layers, to: "/create?format=carousel", accent: "#3196EF" },
-  { t: "Single Post", d: "Announcement, quote, promo", icon: FileText, to: "/create?format=post", accent: "#4B7BF1" },
-  { t: "AI Image", d: "Social imagery & visuals", icon: ImageIcon, to: "/create?tool=image", accent: "#6660F4" },
-  { t: "Infographic", d: "Turn data into visuals", icon: BarChart3, to: "/create?format=carousel", accent: "#3196EF" },
-  { t: "Repurpose", d: "PDF, article → content", icon: Repeat, to: "/create", accent: "#4B7BF1" },
-  { t: "Create From URL", d: "Webpage → campaign", icon: Globe, to: "/create", accent: "#6660F4" },
-  { t: "Start From Template", d: "Industry-ready designs", icon: LayoutTemplate, to: "/templates", accent: "#8047F7" },
+  { t: "Complete Campaign", d: "One brief → every platform", icon: Megaphone, to: "/campaign-studio", accent: "#6A48FF" },
+  { t: "Carousel", d: "Educational, story, listicle", icon: Layers, to: "/create?format=carousel", accent: "#2962FF" },
+  { t: "Single Post", d: "Announcement, quote, promo", icon: FileText, to: "/create?format=post", accent: "#4E59FF" },
+  { t: "AI Image", d: "Social imagery & visuals", icon: ImageIcon, to: "/image-studio", accent: "#6A48FF" },
+  { t: "Infographic", d: "Turn data into visuals", icon: BarChart3, to: "/create?format=carousel", accent: "#2962FF" },
+  { t: "Repurpose", d: "PDF, article → content", icon: Repeat, to: "/repurpose", accent: "#4E59FF" },
+  { t: "Create From URL", d: "Webpage → campaign", icon: Globe, to: "/repurpose", accent: "#6A48FF" },
+  { t: "Start From Template", d: "Industry-ready designs", icon: LayoutTemplate, to: "/templates", accent: "#6A48FF" },
 ];
 
 export default function Dashboard() {
@@ -44,7 +44,7 @@ export default function Dashboard() {
       {/* Magic create */}
       <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm flex flex-col sm:flex-row gap-2">
         <div className="flex-1 flex items-center gap-3 px-4">
-          <Sparkles className="h-5 w-5 text-[#3196EF] shrink-0" />
+          <Sparkles className="h-5 w-5 text-[#2962FF] shrink-0" />
           <input
             data-testid="magic-create-input"
             value={prompt}
@@ -54,7 +54,7 @@ export default function Dashboard() {
             className="w-full py-3 text-sm outline-none placeholder:text-slate-400"
           />
         </div>
-        <button data-testid="magic-create-btn" onClick={go} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#00193E] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0a2650] transition-colors">
+        <button data-testid="magic-create-btn" onClick={go} className="inline-flex items-center justify-center gap-2 cta-primary px-6 py-3 text-sm font-semibold">
           Create <ArrowRight className="h-4 w-4" />
         </button>
       </div>
@@ -98,7 +98,7 @@ export default function Dashboard() {
       {/* Recent projects */}
       <div className="mt-10 flex items-center justify-between">
         <h2 className="font-display text-lg font-bold text-slate-900">Recent projects</h2>
-        <button data-testid="view-all-projects" onClick={() => navigate("/projects")} className="text-sm font-semibold text-[#3196EF] hover:underline">View all</button>
+        <button data-testid="view-all-projects" onClick={() => navigate("/projects")} className="text-sm font-semibold text-[#2962FF] hover:underline">View all</button>
       </div>
       {projects.length === 0 ? (
         <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
@@ -111,7 +111,7 @@ export default function Dashboard() {
             <button key={p.id} data-testid={`recent-project-${p.id}`} onClick={() => navigate(`/projects/${p.id}`)} className="text-left rounded-2xl border border-slate-200 bg-white p-5 hover:shadow-md transition-all">
               <div className="flex items-center gap-2">
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">{p.kind}</span>
-                <span className="rounded-full bg-[#3196EF]/10 px-2.5 py-0.5 text-[10px] font-semibold text-[#3196EF]">{p.platform || (p.platforms || []).join(", ")}</span>
+                <span className="rounded-full bg-[#2962FF]/10 px-2.5 py-0.5 text-[10px] font-semibold text-[#2962FF]">{p.platform || (p.platforms || []).join(", ")}</span>
               </div>
               <p className="mt-3 font-semibold text-sm text-slate-900 line-clamp-2">{p.title}</p>
               <p className="mt-1 text-xs text-slate-400">{p.status}</p>

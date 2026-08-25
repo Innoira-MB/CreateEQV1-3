@@ -26,8 +26,8 @@ function Header({ navigate }) {
     <header className="fixed top-0 inset-x-0 z-50 backdrop-blur-md bg-white/80 border-b border-slate-200/60">
       <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
         <button data-testid="home-logo" onClick={() => navigate("/")} className="flex items-center gap-2">
-          <div className="h-9 w-9 rounded-xl bg-[#00193E] flex items-center justify-center">
-            <Sparkles className="h-5 w-5 text-[#3196EF]" />
+          <div className="h-9 w-9 rounded-xl bg-[#0B1657] flex items-center justify-center">
+            <Sparkles className="h-5 w-5 text-[#2962FF]" />
           </div>
           <div className="text-left leading-none">
             <span className="font-display font-bold text-lg text-slate-900">CreateEQ</span>
@@ -44,7 +44,7 @@ function Header({ navigate }) {
           <button data-testid="header-login-btn" onClick={() => navigate("/login")} className="text-sm font-semibold text-slate-600 hover:text-slate-900 hidden sm:block">
             Log in
           </button>
-          <button data-testid="header-create-free-btn" onClick={() => navigate("/login")} className="inline-flex items-center gap-1.5 rounded-full bg-[#3196EF] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#2b86d6] transition-colors">
+          <button data-testid="header-create-free-btn" onClick={() => navigate("/login")} className="inline-flex items-center gap-1.5 cta-primary px-5 py-2.5 text-sm font-semibold">
             Create Free <ArrowRight className="h-4 w-4" />
           </button>
         </div>
@@ -66,7 +66,7 @@ export default function Home() {
         <div className="relative max-w-7xl mx-auto px-6 grid lg:grid-cols-2 gap-12 items-center">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-600 shadow-sm">
-              <span className="h-2 w-2 rounded-full bg-[#8047F7]" /> Agentic AI Content & Creative Studio
+              <span className="h-2 w-2 rounded-full bg-[#F2AE4A]" /> Agentic AI Content & Creative Studio
             </div>
             <h1 className="mt-6 font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.05] text-slate-900">
               One Brief. One AI Creative Team. <span className="ceq-gradient-text">Every Platform.</span>
@@ -75,10 +75,10 @@ export default function Home() {
               Create professional posts, carousels, images and full campaigns in minutes with CreateEQ — your agentic AI content and creative studio.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
-              <button data-testid="hero-create-free-btn" onClick={() => navigate("/login")} className="inline-flex items-center gap-2 rounded-full bg-[#00193E] px-7 py-3.5 text-sm font-semibold text-white shadow-lg hover:bg-[#0a2650] transition-colors">
+              <button data-testid="hero-create-free-btn" onClick={() => navigate("/login")} className="inline-flex items-center gap-2 cta-primary px-7 py-3.5 text-sm font-semibold">
                 Create Free <ArrowRight className="h-4 w-4" />
               </button>
-              <a href="#how" data-testid="hero-see-action-btn" className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-7 py-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+              <a href="#how" data-testid="hero-see-action-btn" className="inline-flex items-center gap-2 cta-secondary px-7 py-3.5 text-sm font-semibold">
                 See CreateEQ in action
               </a>
             </div>
@@ -93,11 +93,11 @@ export default function Home() {
       </section>
 
       {/* FLAGSHIP 1 — ONE BRIEF -> COMPLETE CAMPAIGN */}
-      <section id="campaign" className="py-24 bg-[#00193E] text-white relative overflow-hidden">
+      <section id="campaign" className="py-24 bg-[#0B1657] text-white relative overflow-hidden">
         <div className="ceq-grid-bg absolute inset-0 opacity-[0.04]" />
         <div className="relative max-w-7xl mx-auto px-6">
           <motion.div {...fade} className="max-w-2xl">
-            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#3196EF]">Flagship differentiator</span>
+            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#2962FF]">Flagship differentiator</span>
             <h2 className="mt-4 font-display text-3xl sm:text-4xl font-bold">One Brief → Complete Campaign</h2>
             <p className="mt-4 text-white/70 text-lg leading-relaxed">
               Stop recreating the same campaign for every platform. Give CreateEQ one brief and let your AI creative team build the campaign.
@@ -130,35 +130,35 @@ export default function Home() {
       <section id="modes" className="py-24">
         <div className="max-w-7xl mx-auto px-6">
           <motion.div {...fade} className="text-center max-w-2xl mx-auto">
-            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#3196EF]">Flagship differentiator</span>
+            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#2962FF]">Flagship differentiator</span>
             <h2 className="mt-4 font-display text-3xl sm:text-4xl font-bold text-slate-900">Express Mode → Designer Mode</h2>
             <p className="mt-4 text-slate-600 text-lg">Start as simply as you want. Go as deep as you need.</p>
           </motion.div>
           <div className="mt-14 grid md:grid-cols-2 gap-6">
-            <motion.div {...fade} className="rounded-3xl border border-slate-200 p-8 bg-gradient-to-b from-[#3196EF]/5 to-transparent">
-              <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#3196EF]/10">
-                <Zap className="h-5 w-5 text-[#3196EF]" />
+            <motion.div {...fade} className="rounded-3xl border border-slate-200 p-8 bg-gradient-to-b from-[#2962FF]/5 to-transparent">
+              <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#2962FF]/10">
+                <Zap className="h-5 w-5 text-[#2962FF]" />
               </div>
               <h3 className="mt-5 font-display text-xl font-bold text-slate-900">Express Mode</h3>
               <p className="mt-2 text-slate-600 text-sm">For founders, marketers and non-designers who need professional content instantly.</p>
               <div className="mt-6 space-y-3">
                 {["Prompt", "Generate", "Publish"].map((s) => (
                   <div key={s} className="flex items-center gap-3 text-sm font-medium text-slate-700">
-                    <Check className="h-4 w-4 text-[#3196EF]" /> {s}
+                    <Check className="h-4 w-4 text-[#2962FF]" /> {s}
                   </div>
                 ))}
               </div>
             </motion.div>
-            <motion.div {...fade} transition={{ duration: 0.5, delay: 0.1 }} className="rounded-3xl border border-slate-200 p-8 bg-gradient-to-b from-[#8047F7]/5 to-transparent">
-              <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#8047F7]/10">
-                <Palette className="h-5 w-5 text-[#8047F7]" />
+            <motion.div {...fade} transition={{ duration: 0.5, delay: 0.1 }} className="rounded-3xl border border-slate-200 p-8 bg-gradient-to-b from-[#6A48FF]/5 to-transparent">
+              <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#6A48FF]/10">
+                <Palette className="h-5 w-5 text-[#6A48FF]" />
               </div>
               <h3 className="mt-5 font-display text-xl font-bold text-slate-900">Designer Mode</h3>
               <p className="mt-2 text-slate-600 text-sm">For designers and agencies who need detailed creative control — without switching products.</p>
               <div className="mt-6 grid grid-cols-2 gap-3">
                 {["Canvas", "Layers", "Typography", "Images", "Layouts", "Brand"].map((s) => (
                   <div key={s} className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#8047F7]" /> {s}
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#6A48FF]" /> {s}
                   </div>
                 ))}
               </div>
@@ -168,7 +168,7 @@ export default function Home() {
       </section>
 
       {/* HOW IT WORKS */}
-      <section id="how" className="py-24 bg-[#F8FAFC]">
+      <section id="how" className="py-24 bg-[#F7F8FF]">
         <div className="max-w-7xl mx-auto px-6">
           <motion.h2 {...fade} className="font-display text-3xl sm:text-4xl font-bold text-slate-900 text-center">How it works</motion.h2>
           <div className="mt-14 grid md:grid-cols-3 gap-6">
@@ -180,8 +180,8 @@ export default function Home() {
               const Icon = c.icon;
               return (
                 <motion.div key={c.t} {...fade} transition={{ duration: 0.5, delay: i * 0.08 }} className="rounded-2xl bg-white border border-slate-200 p-7 shadow-sm">
-                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#00193E]">
-                    <Icon className="h-5 w-5 text-[#3196EF]" />
+                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#0B1657]">
+                    <Icon className="h-5 w-5 text-[#2962FF]" />
                   </div>
                   <h3 className="mt-5 font-display text-lg font-bold text-slate-900">{c.t}</h3>
                   <p className="mt-2 text-sm text-slate-600">{c.d}</p>
@@ -209,7 +209,7 @@ export default function Home() {
               const Icon = a.icon;
               return (
                 <motion.div key={a.t} {...fade} transition={{ duration: 0.4, delay: i * 0.04 }} className="rounded-2xl border border-slate-200 p-5 hover:shadow-md transition-shadow">
-                  <Icon className="h-5 w-5 text-[#4B7BF1]" />
+                  <Icon className="h-5 w-5 text-[#4E59FF]" />
                   <p className="mt-3 font-semibold text-sm text-slate-900">{a.t}</p>
                 </motion.div>
               );
@@ -219,7 +219,7 @@ export default function Home() {
       </section>
 
       {/* PRICING */}
-      <section id="pricing" className="py-24 bg-[#F8FAFC]">
+      <section id="pricing" className="py-24 bg-[#F7F8FF]">
         <div className="max-w-7xl mx-auto px-6">
           <motion.h2 {...fade} className="font-display text-3xl sm:text-4xl font-bold text-slate-900 text-center">Simple, scalable pricing</motion.h2>
           <div className="mt-14 grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
@@ -228,17 +228,17 @@ export default function Home() {
               { name: "Pro", price: "$29", desc: "For serious creators.", features: ["Unlimited generations", "Campaign Studio", "High-res export", "Designer Mode"], cta: "Start Pro", featured: true },
               { name: "Agency", price: "$99", desc: "For teams & agencies.", features: ["Everything in Pro", "Multiple brands", "Team collaboration", "Approvals & roles"], cta: "Start Agency" },
             ].map((p) => (
-              <motion.div key={p.name} {...fade} className={`rounded-3xl p-8 border ${p.featured ? "border-[#3196EF] bg-white shadow-xl ring-1 ring-[#3196EF]/20" : "border-slate-200 bg-white"}`}>
-                {p.featured && <span className="inline-block mb-3 rounded-full bg-[#3196EF] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Most popular</span>}
+              <motion.div key={p.name} {...fade} className={`rounded-3xl p-8 border ${p.featured ? "border-[#2962FF] bg-white shadow-xl ring-1 ring-[#2962FF]/20" : "border-slate-200 bg-white"}`}>
+                {p.featured && <span className="inline-block mb-3 rounded-full bg-[#F2AE4A] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#0B1657]">Most popular</span>}
                 <h3 className="font-display text-xl font-bold text-slate-900">{p.name}</h3>
                 <p className="mt-1 text-sm text-slate-500">{p.desc}</p>
                 <p className="mt-4 font-display text-4xl font-extrabold text-slate-900">{p.price}<span className="text-base font-medium text-slate-400">/mo</span></p>
                 <ul className="mt-6 space-y-3">
                   {p.features.map((f) => (
-                    <li key={f} className="flex items-center gap-2 text-sm text-slate-700"><Check className="h-4 w-4 text-[#3196EF]" /> {f}</li>
+                    <li key={f} className="flex items-center gap-2 text-sm text-slate-700"><Check className="h-4 w-4 text-[#2962FF]" /> {f}</li>
                   ))}
                 </ul>
-                <button data-testid={`pricing-${p.name.toLowerCase()}-btn`} onClick={() => navigate("/login")} className={`mt-8 w-full rounded-full px-5 py-3 text-sm font-semibold transition-colors ${p.featured ? "bg-[#3196EF] text-white hover:bg-[#2b86d6]" : "bg-[#00193E] text-white hover:bg-[#0a2650]"}`}>
+                <button data-testid={`pricing-${p.name.toLowerCase()}-btn`} onClick={() => navigate("/login")} className={`mt-8 w-full rounded-full px-5 py-3 text-sm font-semibold transition-colors ${p.featured ? "bg-[#2962FF] text-white hover:bg-[#1D50E0]" : "bg-[#0B1657] text-white hover:bg-[#16245C]"}`}>
                   {p.cta}
                 </button>
               </motion.div>
@@ -270,12 +270,12 @@ export default function Home() {
       {/* FINAL CTA */}
       <section className="pb-24">
         <div className="max-w-5xl mx-auto px-6">
-          <div className="rounded-3xl bg-[#00193E] p-12 text-center relative overflow-hidden">
+          <div className="rounded-3xl bg-[#0B1657] p-12 text-center relative overflow-hidden">
             <div className="ceq-grid-bg absolute inset-0 opacity-[0.05]" />
             <div className="relative">
               <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">One Idea. Every Platform.</h2>
               <p className="mt-4 text-white/70 max-w-xl mx-auto">Create professional social content with an agentic AI creative team — strategy, copy, imagery and design in one workspace.</p>
-              <button data-testid="final-cta-btn" onClick={() => navigate("/login")} className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#3196EF] px-8 py-3.5 text-sm font-semibold text-white hover:bg-[#2b86d6] transition-colors">
+              <button data-testid="final-cta-btn" onClick={() => navigate("/login")} className="mt-8 inline-flex items-center gap-2 cta-primary px-8 py-3.5 text-sm font-semibold">
                 Create Free <ArrowRight className="h-4 w-4" />
               </button>
             </div>
@@ -286,7 +286,7 @@ export default function Home() {
       <footer className="border-t border-slate-200 py-10">
         <div className="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-500">
           <div className="flex items-center gap-2">
-            <div className="h-7 w-7 rounded-lg bg-[#00193E] flex items-center justify-center"><Sparkles className="h-4 w-4 text-[#3196EF]" /></div>
+            <div className="h-7 w-7 rounded-lg bg-[#0B1657] flex items-center justify-center"><Sparkles className="h-4 w-4 text-[#2962FF]" /></div>
             <span className="font-display font-bold text-slate-900">CreateEQ</span>
             <span className="text-slate-400">by Innoira Agentic Suite</span>
           </div>

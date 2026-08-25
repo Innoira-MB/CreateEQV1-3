@@ -9,10 +9,10 @@ export default function ComingSoon({ title, description, icon: Icon = Sparkles, 
       <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center relative overflow-hidden">
         <div className="ceq-grid-bg absolute inset-0 opacity-30" />
         <div className="relative">
-          <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#00193E]">
-            <Icon className="h-7 w-7 text-[#3196EF]" />
+          <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0B1657]">
+            <Icon className="h-7 w-7 text-[#2962FF]" />
           </div>
-          <span className="mt-5 inline-block rounded-full bg-[#8047F7]/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-[#8047F7]">Coming soon</span>
+          <span className="mt-5 inline-block rounded-full bg-[#6A48FF]/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-[#6A48FF]">Coming soon</span>
           <h1 className="mt-4 font-display text-3xl font-extrabold text-slate-900">{title}</h1>
           <p className="mt-3 text-slate-600 max-w-lg mx-auto">{description}</p>
           {features.length > 0 && (
@@ -22,7 +22,7 @@ export default function ComingSoon({ title, description, icon: Icon = Sparkles, 
               ))}
             </div>
           )}
-          <button data-testid="coming-soon-create-btn" onClick={() => navigate("/create")} className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#3196EF] px-6 py-3 text-sm font-semibold text-white hover:bg-[#2b86d6]">
+          <button data-testid="coming-soon-create-btn" onClick={() => navigate("/create")} className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#2962FF] px-6 py-3 text-sm font-semibold text-white hover:bg-[#1D50E0]">
             Create content now <ArrowRight className="h-4 w-4" />
           </button>
         </div>

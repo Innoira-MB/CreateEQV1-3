@@ -3,18 +3,21 @@ import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
   ArrowLeft, Palette, Zap, Download, Copy, Loader2, Wand2, Check,
-  Gauge, Hash, Sparkles, Trash2,
+  Gauge, Hash, Sparkles, Trash2, Globe, ImageIcon,
 } from "lucide-react";
 import api from "@/lib/api";
 import CarouselViewer, { SlideCard } from "@/components/CarouselViewer";
-import { platformById } from "@/lib/constants";
+import { platformById, PLATFORMS } from "@/lib/constants";
 import {
   Tabs, TabsList, TabsTrigger, TabsContent,
 } from "@/components/ui/tabs";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
+} from "@/components/ui/dialog";
 
 function ScoreRing({ score }) {
   const s = score || 0;
-  const color = s >= 80 ? "#22C55E" : s >= 60 ? "#3196EF" : "#F59E0B";
+  const color = s >= 80 ? "#22C55E" : s >= 60 ? "#2962FF" : "#F59E0B";
   return (
     <div className="flex items-center gap-3">
       <div className="relative h-14 w-14">
@@ -43,7 +46,7 @@ function CopyPanel({ content }) {
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Caption</p>
-            <button data-testid="copy-caption-btn" onClick={() => copy(content.caption, "Caption")} className="text-slate-400 hover:text-[#3196EF]"><Copy className="h-4 w-4" /></button>
+            <button data-testid="copy-caption-btn" onClick={() => copy(content.caption, "Caption")} className="text-slate-400 hover:text-[#2962FF]"><Copy className="h-4 w-4" /></button>
           </div>
           <p className="mt-2 text-sm text-slate-700 whitespace-pre-wrap">{content.caption}</p>
         </div>
@@ -53,7 +56,7 @@ function CopyPanel({ content }) {
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-400"><Hash className="h-3.5 w-3.5" /> Hashtags</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {content.hashtags.map((h, i) => (
-              <span key={i} className="rounded-full bg-[#3196EF]/10 px-2.5 py-1 text-xs font-medium text-[#3196EF]">{h}</span>
+              <span key={i} className="rounded-full bg-[#2962FF]/10 px-2.5 py-1 text-xs font-medium text-[#2962FF]">{h}</span>
             ))}
           </div>
         </div>
@@ -68,9 +71,10 @@ function CopyPanel({ content }) {
   );
 }
 
-function DesignerSlide({ slide, index, platform, brandId, onChange }) {
+function DesignerSlide({ slide, index, platform, brandId, projectId, onChange }) {
   const [local, setLocal] = useState(slide);
   const [busy, setBusy] = useState(false);
+  const [imgBusy, setImgBusy] = useState(false);
   const [instr, setInstr] = useState("");
 
   useEffect(() => { setLocal(slide); }, [slide]);
@@ -94,6 +98,20 @@ function DesignerSlide({ slide, index, platform, brandId, onChange }) {
     } finally { setBusy(false); }
   };
 
+  const genImage = async () => {
+    const concept = local.imagePrompt || local.visualConcept || local.headline;
+    if (!concept) return toast.error("No image concept for this slide");
+    setImgBusy(true);
+    try {
+      const res = await api.post("/images/generate", { concept, style: "Modern SaaS", enhance: true, project_id: projectId, slide_index: index });
+      const updated = { ...local, imageAsset: res.data.url };
+      setLocal(updated); onChange(index, updated);
+      toast.success(`Image added to slide ${index + 1}`);
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Image generation failed");
+    } finally { setImgBusy(false); }
+  };
+
   return (
     <div className="grid sm:grid-cols-2 gap-5 rounded-2xl border border-slate-200 bg-white p-5">
       <SlideCard slide={local} index={index} compact ratio="4/5" />
@@ -101,22 +119,25 @@ function DesignerSlide({ slide, index, platform, brandId, onChange }) {
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Slide {index + 1} · {local.layoutType || local.purpose}</p>
         <div>
           <label className="text-xs text-slate-500">Headline</label>
-          <input data-testid={`edit-headline-${index}`} value={local.headline || ""} onChange={(e) => save({ headline: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#3196EF]" />
+          <input data-testid={`edit-headline-${index}`} value={local.headline || ""} onChange={(e) => save({ headline: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#2962FF]" />
         </div>
         <div>
           <label className="text-xs text-slate-500">Body</label>
-          <textarea data-testid={`edit-body-${index}`} value={local.body || ""} onChange={(e) => save({ body: e.target.value })} rows={3} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#3196EF] resize-none" />
+          <textarea data-testid={`edit-body-${index}`} value={local.body || ""} onChange={(e) => save({ body: e.target.value })} rows={3} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#2962FF] resize-none" />
         </div>
         <div>
           <label className="text-xs text-slate-500">CTA</label>
-          <input data-testid={`edit-cta-${index}`} value={local.cta || ""} onChange={(e) => save({ cta: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#3196EF]" />
+          <input data-testid={`edit-cta-${index}`} value={local.cta || ""} onChange={(e) => save({ cta: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#2962FF]" />
         </div>
         <div className="flex gap-2">
-          <input data-testid={`ask-createeq-${index}`} value={instr} onChange={(e) => setInstr(e.target.value)} placeholder="Ask CreateEQ: make this more premium…" className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#8047F7]" />
-          <button data-testid={`regen-slide-${index}`} onClick={regen} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-[#8047F7] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+          <input data-testid={`ask-createeq-${index}`} value={instr} onChange={(e) => setInstr(e.target.value)} placeholder="Ask CreateEQ: make this more premium…" className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#6A48FF]" />
+          <button data-testid={`regen-slide-${index}`} onClick={regen} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-[#6A48FF] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />} AI
           </button>
         </div>
+        <button data-testid={`gen-image-${index}`} onClick={genImage} disabled={imgBusy} className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-[#B7C2FF] bg-[#F7F8FF] px-3 py-2 text-xs font-semibold text-[#2962FF] disabled:opacity-50 hover:bg-[#EEF1FF] transition-colors">
+          {imgBusy ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Generating image… (up to 60s)</> : <><ImageIcon className="h-3.5 w-3.5" /> {local.imageAsset ? "Regenerate image" : "Generate image"}</>}
+        </button>
       </div>
     </div>
   );
@@ -129,12 +150,15 @@ export default function ProjectView() {
   const [loading, setLoading] = useState(true);
   const [designer, setDesigner] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [adaptOpen, setAdaptOpen] = useState(false);
+  const [adaptTargets, setAdaptTargets] = useState([]);
+  const [adapting, setAdapting] = useState(false);
 
   useEffect(() => {
     api.get(`/projects/${id}`).then((r) => setProject(r.data)).catch(() => toast.error("Project not found")).finally(() => setLoading(false));
   }, [id]);
 
-  if (loading) return <div className="flex justify-center py-24"><Loader2 className="h-6 w-6 animate-spin text-[#3196EF]" /></div>;
+  if (loading) return <div className="flex justify-center py-24"><Loader2 className="h-6 w-6 animate-spin text-[#2962FF]" /></div>;
   if (!project) return <div className="text-center py-24 text-slate-500">Project not found.</div>;
 
   const isCampaign = project.type === "campaign";
@@ -170,6 +194,21 @@ export default function ProjectView() {
     navigate("/projects");
   };
 
+  const toggleTarget = (pid) => setAdaptTargets((t) => (t.includes(pid) ? t.filter((x) => x !== pid) : [...t, pid]));
+
+  const runAdapt = async () => {
+    if (!adaptTargets.length) return toast.error("Select at least one platform");
+    setAdapting(true);
+    try {
+      const res = await api.post(`/projects/${id}/adapt`, { platforms: adaptTargets });
+      toast.success(`Created ${res.data.created.length} adaptation${res.data.created.length !== 1 ? "s" : ""}`);
+      setAdaptOpen(false); setAdaptTargets([]);
+      navigate("/projects");
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Adaptation failed");
+    } finally { setAdapting(false); }
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-6 py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -181,19 +220,24 @@ export default function ProjectView() {
             <h1 className="font-display text-2xl font-extrabold text-slate-900">{project.title}</h1>
             <div className="mt-1 flex items-center gap-2 text-xs">
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold uppercase tracking-wide text-slate-500">{project.kind}</span>
-              <span className="rounded-full bg-[#3196EF]/10 px-2.5 py-0.5 font-semibold text-[#3196EF]">{project.platform || (project.platforms || []).join(" · ")}</span>
+              <span className="rounded-full bg-[#2962FF]/10 px-2.5 py-0.5 font-semibold text-[#2962FF]">{project.platform || (project.platforms || []).join(" · ")}</span>
               <span className="text-slate-400">{project.status}</span>
             </div>
           </div>
         </div>
         <div className="flex items-center gap-2">
           {!isCampaign && (
-            <button data-testid="toggle-designer-btn" onClick={() => setDesigner((d) => !d)} className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${designer ? "bg-[#8047F7] text-white" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
+            <button data-testid="toggle-designer-btn" onClick={() => setDesigner((d) => !d)} className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${designer ? "bg-[#6A48FF] text-white" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
               {designer ? <><Zap className="h-4 w-4" /> Express Mode</> : <><Palette className="h-4 w-4" /> Designer Mode</>}
             </button>
           )}
+          {!isCampaign && (
+            <button data-testid="adapt-everywhere-btn" onClick={() => setAdaptOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-[#B7C2FF] bg-white px-4 py-2 text-sm font-semibold text-[#2962FF] hover:bg-[#F7F8FF] transition-colors">
+              <Globe className="h-4 w-4" /> Adapt Everywhere
+            </button>
+          )}
           {designer && (
-            <button data-testid="save-project-btn" onClick={saveProject} disabled={saving} className="inline-flex items-center gap-2 rounded-full bg-[#00193E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+            <button data-testid="save-project-btn" onClick={saveProject} disabled={saving} className="inline-flex items-center gap-2 rounded-full bg-[#0B1657] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save
             </button>
           )}
@@ -210,7 +254,7 @@ export default function ProjectView() {
       {isCampaign ? (
         <div className="mt-8">
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#8047F7]"><Sparkles className="h-4 w-4" /> Campaign Strategy</div>
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#6A48FF]"><Sparkles className="h-4 w-4" /> Campaign Strategy</div>
             {content.strategy && (
               <div className="mt-4 grid md:grid-cols-2 gap-6">
                 <div>
@@ -223,7 +267,7 @@ export default function ProjectView() {
                   <p className="text-sm font-semibold text-slate-900">Key messages</p>
                   <ul className="mt-1 space-y-1">
                     {(content.strategy.keyMessages || []).map((m, i) => (
-                      <li key={i} className="flex items-start gap-2 text-sm text-slate-600"><Check className="h-4 w-4 text-[#3196EF] mt-0.5 shrink-0" /> {m}</li>
+                      <li key={i} className="flex items-start gap-2 text-sm text-slate-600"><Check className="h-4 w-4 text-[#2962FF] mt-0.5 shrink-0" /> {m}</li>
                     ))}
                   </ul>
                   <p className="mt-4 text-sm text-slate-600"><span className="font-semibold text-slate-900">Audience:</span> {content.audience}</p>
@@ -237,7 +281,7 @@ export default function ProjectView() {
               <p className="text-sm font-semibold text-slate-900">Suggested publishing sequence</p>
               <div className="mt-3 flex flex-col gap-2">
                 {content.publishingSequence.map((s, i) => (
-                  <div key={i} className="flex items-center gap-3 text-sm text-slate-600"><span className="h-6 w-6 rounded-full bg-[#3196EF]/10 text-[#3196EF] text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span> {s}</div>
+                  <div key={i} className="flex items-center gap-3 text-sm text-slate-600"><span className="h-6 w-6 rounded-full bg-[#2962FF]/10 text-[#2962FF] text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span> {s}</div>
                 ))}
               </div>
             </div>
@@ -252,7 +296,7 @@ export default function ProjectView() {
                 <div key={a.id || i} data-testid={`campaign-asset-card-${i}`} className="rounded-2xl border border-slate-200 bg-white p-5">
                   <div className="flex items-center justify-between">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600"><AIcon className="h-3.5 w-3.5" /> {a.platform}</span>
-                    <span className="rounded-full bg-[#4B7BF1]/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#4B7BF1]">{a.type}</span>
+                    <span className="rounded-full bg-[#4E59FF]/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#4E59FF]">{a.type}</span>
                   </div>
                   <p className="mt-3 font-display font-bold text-slate-900">{a.title || a.headline}</p>
                   {a.headline && a.title !== a.headline && <p className="mt-1 text-sm font-semibold text-slate-700">{a.headline}</p>}
@@ -266,13 +310,13 @@ export default function ProjectView() {
                   )}
                   {a.caption && (
                     <details className="mt-3">
-                      <summary className="text-xs font-semibold text-[#3196EF] cursor-pointer">View caption</summary>
+                      <summary className="text-xs font-semibold text-[#2962FF] cursor-pointer">View caption</summary>
                       <p className="mt-2 text-sm text-slate-600 whitespace-pre-wrap">{a.caption}</p>
                     </details>
                   )}
                   {a.hashtags?.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
-                      {a.hashtags.slice(0, 6).map((h, hi) => <span key={hi} className="text-xs text-[#3196EF]">{h}</span>)}
+                      {a.hashtags.slice(0, 6).map((h, hi) => <span key={hi} className="text-xs text-[#2962FF]">{h}</span>)}
                     </div>
                   )}
                 </div>
@@ -286,9 +330,9 @@ export default function ProjectView() {
           <div className="lg:col-span-2">
             {designer ? (
               <div className="space-y-5">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#8047F7]"><Palette className="h-4 w-4" /> Designer Mode — edit every slide</div>
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#6A48FF]"><Palette className="h-4 w-4" /> Designer Mode — edit every slide</div>
                 {(content.slides || []).map((s, i) => (
-                  <DesignerSlide key={s.id || i} slide={s} index={i} platform={project.platform} brandId={project.brand_id} onChange={updateSlide} />
+                  <DesignerSlide key={s.id || i} slide={s} index={i} platform={project.platform} brandId={project.brand_id} projectId={id} onChange={updateSlide} />
                 ))}
               </div>
             ) : (
@@ -304,7 +348,7 @@ export default function ProjectView() {
                 {content.createEQScore.suggestions?.length > 0 && (
                   <ul className="mt-4 space-y-2 border-t border-slate-100 pt-4">
                     {content.createEQScore.suggestions.map((s, i) => (
-                      <li key={i} className="flex items-start gap-2 text-xs text-slate-600"><Gauge className="h-3.5 w-3.5 text-[#3196EF] mt-0.5 shrink-0" /> {s}</li>
+                      <li key={i} className="flex items-start gap-2 text-xs text-slate-600"><Gauge className="h-3.5 w-3.5 text-[#2962FF] mt-0.5 shrink-0" /> {s}</li>
                     ))}
                   </ul>
                 )}
@@ -320,6 +364,28 @@ export default function ProjectView() {
           </div>
         </div>
       )}
+
+      <Dialog open={adaptOpen} onOpenChange={setAdaptOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Adapt Everywhere</DialogTitle>
+            <DialogDescription>Genuinely re-craft this content for each platform you pick.</DialogDescription>
+          </DialogHeader>
+          <p className="text-sm text-slate-500 -mt-2">CreateEQ genuinely re-crafts this content — hook, length, tone, CTA and hashtags — for each platform. Not just a resize.</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {PLATFORMS.filter((p) => p.id !== project.platform).map((p) => {
+              const Icon = p.icon; const on = adaptTargets.includes(p.id);
+              return (
+                <button key={p.id} data-testid={`adapt-target-${p.id.toLowerCase()}`} onClick={() => toggleTarget(p.id)} className={`flex items-center gap-2 rounded-xl border px-3 py-3 text-xs font-medium transition-colors ${on ? "border-[#2962FF] bg-[#2962FF]/6 text-[#2962FF]" : "border-[#B7C2FF] text-[#6E7492]"}`}>
+                  <Icon className="h-4 w-4" /> {p.label} {on && <Check className="h-3.5 w-3.5 ml-auto" />}
+                </button>
+              );
+            })}
+          </div>
+          <button data-testid="run-adapt-btn" onClick={runAdapt} disabled={adapting} className="mt-5 w-full inline-flex items-center justify-center gap-2 cta-primary px-6 py-3 text-sm font-semibold disabled:opacity-60">
+            {adapting ? <><Loader2 className="h-4 w-4 animate-spin" /> Adapting…</> : <><Globe className="h-4 w-4" /> Adapt to {adaptTargets.length || ""} platform{adaptTargets.length !== 1 ? "s" : ""}</>}
+          </button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

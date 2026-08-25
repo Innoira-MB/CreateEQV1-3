@@ -35,7 +35,7 @@ export default function AuthCallback() {
   }, [navigate, setUser]);
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#00193E] text-white gap-4">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-[#0B1657] text-white gap-4">
       <div className="h-10 w-10 rounded-full border-2 border-white/30 border-t-white animate-spin" />
       <p className="text-sm text-white/70">Signing you in to CreateEQ…</p>
     </div>
