@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Sparkles, Loader2, ArrowRight, Check, Wand2 } from "lucide-react";
+import { Sparkles, Loader2, ArrowRight, Check, Wand2, RefreshCw } from "lucide-react";
 import api from "@/lib/api";
 import { PLATFORMS, GOALS } from "@/lib/constants";
+import { useJob } from "@/lib/useJob";
 
 const STAGES = ["Normalizing your brief", "Building content strategy", "Structuring the copy",
   "Planning the layout", "Directing the imagery", "Applying your brand", "Rendering preview"];
@@ -17,8 +18,7 @@ export default function TemplateGenerate() {
   });
   const [industries, setIndustries] = useState([]);
   const [brands, setBrands] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const [stage, setStage] = useState(0);
+  const job = useJob();
 
   useEffect(() => {
     api.get("/templates/meta/filters").then((r) => setIndustries(r.data.industries || [])).catch(() => {});
@@ -27,40 +27,33 @@ export default function TemplateGenerate() {
 
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e?.target ? e.target.value : e }));
 
-  const generate = async () => {
+  const generate = () => {
     if (!f.industry) return toast.error("Choose an industry");
     if (f.topic.trim().length < 3) return toast.error("Describe your product / topic");
-    setBusy(true); setStage(0);
-    const timer = setInterval(() => setStage((s) => Math.min(STAGES.length - 1, s + 1)), 2200);
-    try {
-      const r = await api.post("/templates/generate", { ...f, slides: Number(f.slides) });
-      clearInterval(timer);
-      toast.success("Your template is ready!");
-      navigate(`/projects/${r.data.id}`);
-    } catch (e) {
-      clearInterval(timer); setBusy(false);
-      toast.error(e?.response?.data?.detail || "Generation failed");
-    }
+    job.start("template-generate", { ...f, slides: Number(f.slides) }, {
+      onDone: (res) => { toast.success("Your template is ready!"); navigate(`/projects/${res.project_id}`); },
+      onError: (e) => toast.error(e || "Generation failed"),
+    });
   };
 
-  if (busy) {
+  const busy = job.status === "queued" || job.status === "running";
+  const failed = job.status === "failed";
+
+  if (busy || failed) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center px-6">
         <div className="w-full max-w-md text-center">
           <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl" style={{ background: "var(--ceq-grad-cta)" }}>
-            <Wand2 className="h-7 w-7 text-white" />
+            {failed ? <RefreshCw className="h-7 w-7 text-white" /> : <Wand2 className="h-7 w-7 text-white" />}
           </div>
-          <h2 className="mt-6 font-display text-2xl font-bold text-[#0B1657]">Creating a template for {f.industry}</h2>
-          <div className="mt-8 space-y-3 text-left">
-            {STAGES.map((s, i) => (
-              <div key={s} className="flex items-center gap-3">
-                <div className={`h-6 w-6 rounded-full flex items-center justify-center shrink-0 ${i < stage ? "bg-[#2962FF]" : i === stage ? "bg-[#2962FF]/20" : "bg-slate-100"}`}>
-                  {i < stage ? <Check className="h-3.5 w-3.5 text-white" /> : i === stage ? <Loader2 className="h-3.5 w-3.5 text-[#2962FF] animate-spin" /> : <span className="h-1.5 w-1.5 rounded-full bg-slate-300" />}
-                </div>
-                <span className={`text-sm ${i <= stage ? "text-[#0B1657] font-medium" : "text-[#6E7492]"}`}>{s}</span>
-              </div>
-            ))}
-          </div>
+          <h2 className="mt-6 font-display text-2xl font-bold text-[#0B1657]">{failed ? "Generation failed" : `Creating a template for ${f.industry}`}</h2>
+          <p className="mt-1 text-sm text-[#6E7492]">{failed ? job.error : job.stage}</p>
+          {!failed && <div className="mt-5 h-2 rounded-full bg-[#E6EAFF] overflow-hidden"><div className="h-full rounded-full transition-all duration-500" style={{ width: `${job.progress}%`, background: "var(--ceq-grad-cta)" }} /></div>}
+          {failed && (
+            <button data-testid="gen-retry" onClick={() => job.retry({ onDone: (res) => navigate(`/projects/${res.project_id}`), onError: (e) => toast.error(e) })} className="mt-6 inline-flex items-center gap-2 cta-primary px-6 py-3 text-sm font-semibold">
+              <RefreshCw className="h-4 w-4" /> Retry
+            </button>
+          )}
         </div>
       </div>
     );

@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 4 validated: async job queue (all 3 kinds), master design pass (400 published templates with per-industry bg/accent and bullets), Template Detail page with SEO + shareable URL + working Use/Apply Brand/Generate Similar actions, Brand Auto-Import prefill (no auto-commit), and regression on auth/projects/brands/template-filters. Backend 14/14 pytest pass in 19.7s. Frontend E2E via Playwright: templates library renders 24 cards, card click navigates to /templates/:slug detail with document.title + meta description set, back nav OK, Brand Kit import from stripe.com prefills name='Stripe' without saving, Generate Similar triggers job-driven progress UI, TemplateGenerate form loads.",
+  "feature_verdicts": [
+    "Async Job Queue POST /api/jobs — 400 on invalid kind; template-generate kind returns {job_id,status:queued}, transitions queued→running→completed(progress=100), result.project_id valid and project fetchable — PASS.",
+    "Async Job Queue GET /api/jobs/{id} — tenant isolation: other user gets 404 — PASS.",
+    "Async Job Queue POST /api/jobs/{id}/retry — 200 for completed job (re-queues), 400 for running job — PASS.",
+    "Master Design Pass — GET /api/templates returns total=400 (all published); accents differ across industries (>=2 distinct); pages carry bg gradient AND bullets on list-type slides — PASS.",
+    "Template Detail /templates/:slug — CarouselViewer renders pages, document.title = 'Wealth & Investments — Statistics / Insight — Banking & FinTech Template | CreateEQ', meta description set, provenance shown, detail-back navigates to /templates — PASS.",
+    "Brand Auto-Import POST /api/brands/import-from-url — returns suggested {name:'Stripe', website, ...} without persisting a brand kit; invalid domain returns 400 — PASS.",
+    "Frontend Brand Kit import prefill — clicking Import fills brand-name-input with 'Stripe'; no auto-save until user clicks brand-save-btn — PASS.",
+    "Frontend Generate Similar (from library) — click tpl-similar-<id> → similar-nobrand confirm → job-driven progress UI visible with 'Generating variants' / progress% — PASS.",
+    "Regression — auth/me, GET /api/projects, brands CRUD, /api/templates/meta/filters — PASS."
+  ],
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/jobs (kind=generate-similar)", "issue": "asyncio.as_completed catches per-variant failures individually now, but if all 4 fail the job fails hard with 'All variants failed'. Partial success is preserved, which is correct — no fix needed. Just verified in code."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration4.py",
+    "/app/test_reports/pytest/iteration4.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is now 1170 lines — well past the 700-line threshold. Split /api/jobs, /api/brands/import-from-url, /api/templates and /api/admin/templates into dedicated APIRouter modules for maintainability.",
+    "_run_generation_job holds the async loop for the full duration and does not persist stdout of exceptions to job.error stack trace; only str(e) is stored. Consider storing traceback (truncated) to speed up prod triage.",
+    "Retry endpoint resets progress to 0 but doesn't zero-out the previous result (fine — kept for auditing); however, retry_count increments always — no ceiling. Consider a max_retries guard (e.g., 3) to prevent runaway loops from the UI.",
+    "TemplateDetail applyBrand hardcodes brands[0] instead of letting the user pick; low-priority UX gap.",
+    "TemplateGenerate.jsx still uses native <select> — carried over from iter3; cosmetic mismatch with shadcn Select elsewhere."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration4.py (new — 14 tests covering jobs, master design, brand import, regression)"
+  ],
+  "success_rate": {"backend": "100% (14/14)", "frontend": "100% — template detail SEO+nav, brand-import prefill, generate-similar job UI, generate/library flows all verified"},
+  "test_credentials": "Admin session: session_token=test_sess_fe_iter4_1787649059370 (email qa+feiter41787649059370@createeq.test, is_admin=true). Pytest fixtures create ephemeral users per session. All in db 'test_database' with 7-day expiry.",
+  "seed_data_creation": "1 admin session created for FE E2E (test-fe-iter4-1787649059370). Pytest fixtures create + teardown their own users/projects. A handful of TEST_ brand kits and template-generate projects were created via jobs; safe to delete.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "GET /api/templates returns {total,page,page_size,templates:[]} — use ?page_size=N (NOT ?limit=). Template pages carry per-industry 'bg' gradient and 'accent' hex; list-type slides carry 'bullets' array. Jobs poll cadence: template-generate ~10-20s in this env, campaign ~30-40s, generate-similar ~40-60s parallel. Retry a running job returns 400 (spec). Campaign route is /campaign-studio (NOT /campaigns/new). Cookie must be domain=express-studio-3.preview.emergentagent.com, secure=true, sameSite=None, httpOnly=true for browser flows."
+}

@@ -10,6 +10,7 @@ import api from "@/lib/api";
 import { SlideCard } from "@/components/CarouselViewer";
 import CarouselViewer from "@/components/CarouselViewer";
 import { platformById } from "@/lib/constants";
+import { useJob } from "@/lib/useJob";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
@@ -116,7 +117,15 @@ export default function TemplateLibrary() {
   const [detail, setDetail] = useState(null);
   const [brandDialog, setBrandDialog] = useState({ open: false, template: null, mode: "brand" });
   const [actionBusy, setActionBusy] = useState(false);
-  const [similarBusy, setSimilarBusy] = useState(false);
+  const job = useJob();
+
+  const runSimilar = (templateId, brandId) => {
+    setBrandDialog({ open: false, template: null, mode: "similar" });
+    job.start("generate-similar", { template_id: templateId, brand_id: brandId || null }, {
+      onDone: (res) => { toast.success(`Created ${res.created.length} variants`); navigate("/projects"); },
+      onError: (e) => toast.error(e || "Failed"),
+    });
+  };
 
   useEffect(() => {
     api.get("/templates/meta/filters").then((r) => setFilters(r.data)).catch(() => {});
@@ -162,47 +171,34 @@ export default function TemplateLibrary() {
 
   const confirmBrand = async (brandId) => {
     const t = brandDialog.template;
+    if (brandDialog.mode === "similar") { runSimilar(t.id, brandId); return; }
     setActionBusy(true);
     try {
-      if (brandDialog.mode === "brand") {
-        const r = await api.post(`/templates/${t.id}/apply-brand`, { brand_id: brandId });
-        toast.success("Brand applied");
-        setBrandDialog({ open: false, template: null, mode: "brand" });
-        navigate(`/projects/${r.data.id}`);
-      } else {
-        setBrandDialog({ open: false, template: null, mode: "similar" });
-        setSimilarBusy(true);
-        const r = await api.post(`/templates/${t.id}/generate-similar`, { brand_id: brandId });
-        toast.success(`Created ${r.data.created.length} variants`);
-        setSimilarBusy(false);
-        navigate("/projects");
-      }
+      const r = await api.post(`/templates/${t.id}/apply-brand`, { brand_id: brandId });
+      toast.success("Brand applied");
+      setBrandDialog({ open: false, template: null, mode: "brand" });
+      navigate(`/projects/${r.data.id}`);
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Failed"); setSimilarBusy(false);
+      toast.error(e?.response?.data?.detail || "Failed");
     } finally { setActionBusy(false); }
   };
 
-  const runSimilarNoBrand = async (t) => {
-    setBrandDialog({ open: false, template: null, mode: "similar" });
-    setSimilarBusy(true);
-    try {
-      const r = await api.post(`/templates/${t.id}/generate-similar`, {});
-      toast.success(`Created ${r.data.created.length} variants`);
-      navigate("/projects");
-    } catch (e) { toast.error(e?.response?.data?.detail || "Failed"); }
-    finally { setSimilarBusy(false); }
-  };
+  const runSimilarNoBrand = (t) => runSimilar(t.id, null);
 
-  if (similarBusy) {
+  const similarBusy = job.status === "queued" || job.status === "running";
+  const similarFailed = job.status === "failed";
+
+  if (similarBusy || similarFailed) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center px-6 text-center">
-        <div>
+        <div className="w-full max-w-sm">
           <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl" style={{ background: "var(--ceq-grad-cta)" }}>
             <Wand2 className="h-7 w-7 text-white animate-pulse" />
           </div>
-          <h2 className="mt-6 font-display text-2xl font-bold text-[#0B1657]">Generating 4 distinct variants</h2>
-          <p className="mt-2 text-sm text-[#6E7492]">Minimal · Premium · Bold · Editorial — this takes ~60s.</p>
-          <Loader2 className="mt-6 h-6 w-6 animate-spin text-[#2962FF] mx-auto" />
+          <h2 className="mt-6 font-display text-2xl font-bold text-[#0B1657]">{similarFailed ? "Generation failed" : "Generating 4 distinct variants"}</h2>
+          <p className="mt-2 text-sm text-[#6E7492]">{similarFailed ? job.error : (job.stage || "Minimal · Premium · Bold · Editorial")}</p>
+          {!similarFailed && <div className="mt-5 h-2 rounded-full bg-[#E6EAFF] overflow-hidden"><div className="h-full rounded-full transition-all duration-500" style={{ width: `${job.progress}%`, background: "var(--ceq-grad-cta)" }} /></div>}
+          {similarFailed && <button data-testid="similar-retry" onClick={() => job.retry({ onDone: () => navigate("/projects"), onError: (e) => toast.error(e) })} className="mt-6 inline-flex items-center gap-2 cta-primary px-6 py-3 text-sm font-semibold">Retry</button>}
         </div>
       </div>
     );
@@ -247,7 +243,7 @@ export default function TemplateLibrary() {
       ) : (
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {items.map((t) => (
-            <TemplateCard key={t.id} t={t} brands={brands} onFav={toggleFav} onUse={handleUseTemplate} onApplyBrand={openBrand} onSimilar={openSimilar} onPreview={setDetail} />
+            <TemplateCard key={t.id} t={t} brands={brands} onFav={toggleFav} onUse={handleUseTemplate} onApplyBrand={openBrand} onSimilar={openSimilar} onPreview={(tpl) => navigate(`/templates/${tpl.slug}`)} />
           ))}
         </div>
       )}

@@ -17,6 +17,7 @@ import Projects from "@/pages/Projects";
 import ProjectView from "@/pages/ProjectView";
 import BrandKits from "@/pages/BrandKits";
 import TemplateLibrary from "@/pages/TemplateLibrary";
+import TemplateDetail from "@/pages/TemplateDetail";
 import TemplateGenerate from "@/pages/TemplateGenerate";
 import AdminTemplates from "@/pages/AdminTemplates";
 import Repurpose from "@/pages/Repurpose";
@@ -49,7 +50,7 @@ function AppRouter() {
       <Route path="/repurpose" element={shell(<Repurpose />)} />
       <Route path="/templates" element={shell(<TemplateLibrary />)} />
       <Route path="/templates/generate" element={shell(<TemplateGenerate />)} />
-      <Route path="/templates/:slug" element={shell(<TemplateLibrary />)} />
+      <Route path="/templates/:slug" element={shell(<TemplateDetail />)} />
       <Route path="/admin/templates" element={shell(<AdminTemplates />)} />
       <Route path="/assets" element={shell(<ComingSoon title="Asset Library" description="Store logos, product images, generated visuals and campaign assets with folders and tags." icon={Image} features={["Folders", "Tags", "Search", "Generated images"]} />)} />
       <Route path="/calendar" element={shell(<ComingSoon title="Content Calendar" description="Plan, schedule and publish across every platform from one calendar." icon={Calendar} features={["Monthly", "Weekly", "Scheduling"]} />)} />

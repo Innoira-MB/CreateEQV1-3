@@ -7,7 +7,8 @@ const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const resolveImg = (src) => (src && src.startsWith("/api") ? `${BACKEND_URL}${src}` : src);
 
 export function SlideCard({ slide, index, ratio = "4/5", accent = "#2962FF", compact = false }) {
-  const bg = SLIDE_GRADIENTS[index % SLIDE_GRADIENTS.length];
+  const bg = slide.bg || SLIDE_GRADIENTS[index % SLIDE_GRADIENTS.length];
+  const acc = slide.accent || accent;
   const img = resolveImg(slide.imageAsset);
   return (
     <div
@@ -37,12 +38,21 @@ export function SlideCard({ slide, index, ratio = "4/5", accent = "#2962FF", com
             {slide.body}
           </p>
         )}
+        {slide.bullets && slide.bullets.length > 0 && !compact && (
+          <ul className="mt-3 space-y-1.5">
+            {slide.bullets.slice(0, 3).map((b, bi) => (
+              <li key={bi} className="flex items-start gap-2 text-white/85 text-sm">
+                <span className="mt-1.5 h-1.5 w-1.5 rounded-full shrink-0" style={{ background: acc }} /> {b}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       <div className="relative p-6 flex items-center justify-between">
         {slide.cta ? (
           <span
             className="inline-flex items-center rounded-full px-4 py-1.5 text-xs font-semibold"
-            style={{ background: accent }}
+            style={{ background: acc }}
           >
             {slide.cta}
           </span>

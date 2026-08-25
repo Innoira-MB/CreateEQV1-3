@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Palette, Plus, Loader2, Trash2, Pencil, X } from "lucide-react";
+import { Palette, Plus, Loader2, Trash2, Pencil, X, Download } from "lucide-react";
 import api from "@/lib/api";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
@@ -21,6 +21,21 @@ export default function BrandKits() {
   const [form, setForm] = useState(EMPTY);
   const [editId, setEditId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [importUrl, setImportUrl] = useState("");
+  const [importing, setImporting] = useState(false);
+
+  const importFromUrl = async () => {
+    if (!importUrl.trim()) return toast.error("Paste your website URL");
+    setImporting(true);
+    try {
+      const r = await api.post("/brands/import-from-url", { url: importUrl });
+      const s = r.data.suggested || {};
+      setForm((f) => ({ ...f, ...Object.fromEntries(Object.entries(s).filter(([, v]) => v)) }));
+      toast.success("Brand details imported — review and save");
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not analyze that site");
+    } finally { setImporting(false); }
+  };
 
   const load = () => { api.get("/brands").then((r) => setBrands(r.data)).catch(() => {}).finally(() => setLoading(false)); };
   useEffect(load, []);
@@ -95,6 +110,16 @@ export default function BrandKits() {
             <DialogDescription>Store colors, tone and rules so CreateEQ stays on-brand.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
+            <div className="rounded-xl border border-[#B7C2FF] bg-[#F7F8FF] p-3">
+              <label className="text-xs font-semibold text-[#0B1657]">Import brand from website</label>
+              <div className="mt-1.5 flex gap-2">
+                <input data-testid="brand-import-url" value={importUrl} onChange={(e) => setImportUrl(e.target.value)} placeholder="yourbrand.com" className="input flex-1" />
+                <button data-testid="brand-import-btn" onClick={importFromUrl} disabled={importing} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1657] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 shrink-0">
+                  {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Import
+                </button>
+              </div>
+              <p className="mt-1 text-[10px] text-[#6E7492]">We'll suggest colors, logo and details for you to review.</p>
+            </div>
             <Field label="Brand name" testid="brand-name-input"><input value={form.name} onChange={set("name")} className="input" /></Field>
             <Field label="Tagline"><input value={form.tagline} onChange={set("tagline")} className="input" placeholder="One Idea. Every Platform." /></Field>
             <div className="grid grid-cols-2 gap-4">

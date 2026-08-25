@@ -689,12 +689,44 @@ async def seed_templateeq():
     total = await db.templates.count_documents({})
     published = await db.templates.count_documents({"lifecycleStatus": templateeq.STATUS_PUBLISHED})
     logger.info(f"TemplateEQ seed: +{inserted} new, {total} total, {published} published")
+    await _migrate_master_design_pass()
+
+
+async def _migrate_master_design_pass():
+    """Version-aware: upgrade non-admin-edited templates to the latest richer, industry-themed
+    master pages and publish P2. Re-runs when PAGES_VERSION increases."""
+    marker_key = f"master_design_pass_v{templateeq.PAGES_VERSION}"
+    if await db.app_meta.find_one({"key": marker_key}):
+        return
+    seed = templateeq.load_seed()
+    seed_by_id = {t["templateId"]: t for t in seed["templates"]}
+    upgraded = 0
+    async for doc in db.templates.find({}, {"_id": 0, "id": 1, "templateId": 1, "adminEdited": 1, "pagesVersion": 1}):
+        if doc.get("adminEdited"):
+            continue  # preserve admin edits
+        if doc.get("pagesVersion") == templateeq.PAGES_VERSION:
+            continue
+        base = seed_by_id.get(doc["templateId"])
+        if not base:
+            continue
+        pages = templateeq.build_master_pages_v2(base)
+        await db.templates.update_one(
+            {"id": doc["id"]},
+            {"$set": {"pages": pages, "pagesVersion": templateeq.PAGES_VERSION,
+                      "coverImage": pages[0].get("bg"),
+                      "accent": templateeq.theme_for(base.get("industry", ""))["accent"],
+                      "lifecycleStatus": templateeq.STATUS_PUBLISHED, "qaApproved": True}})
+        upgraded += 1
+    await db.app_meta.insert_one({"key": marker_key, "at": iso(now_utc()), "upgraded": upgraded})
+    published = await db.templates.count_documents({"lifecycleStatus": templateeq.STATUS_PUBLISHED})
+    logger.info(f"Master design pass v{templateeq.PAGES_VERSION}: upgraded {upgraded}, now {published} published")
 
 
 def _template_card(t: dict) -> dict:
     pages = t.get("pages") or []
     preview = [{"headline": p.get("headline"), "body": p.get("body"), "purpose": p.get("purpose"),
-                "cta": p.get("cta"), "layoutType": p.get("layoutType")} for p in pages[:5]]
+                "cta": p.get("cta"), "layoutType": p.get("layoutType"), "bullets": p.get("bullets"),
+                "bg": p.get("bg"), "accent": p.get("accent")} for p in pages[:5]]
     return {
         "id": t["id"], "templateId": t["templateId"], "name": t["name"], "slug": t["slug"],
         "industry": t["industry"], "subindustry": t.get("subindustry"), "campaignGoal": t.get("campaignGoal"),
@@ -948,6 +980,8 @@ async def admin_patch_template(tid: str, payload: AdminTemplatePatch, admin: Use
     if "status" in update:
         update["lifecycleStatus"] = update.pop("status")
         update["qaApproved"] = update["lifecycleStatus"] in (templateeq.STATUS_QA, templateeq.STATUS_PUBLISHED)
+    if "pages" in update or "name" in update or "licenseSource" in update:
+        update["adminEdited"] = True
     update["updatedAt"] = iso(now_utc())
     await db.templates.update_one({"id": t["id"]}, {"$set": update})
     return await db.templates.find_one({"id": t["id"]}, {"_id": 0})
@@ -959,6 +993,149 @@ async def admin_import(admin: User = Depends(require_admin)):
     await seed_templateeq()
     after = await db.templates.count_documents({})
     return {"ok": True, "before": before, "after": after, "added": after - before}
+
+
+# ---------------- Async Job Queue ----------------
+class JobStartInput(BaseModel):
+    kind: str  # template-generate | generate-similar | campaign-generate
+    payload: dict = {}
+
+
+async def _job_set(job_id: str, **fields):
+    fields["updated_at"] = iso(now_utc())
+    await db.generation_jobs.update_one({"id": job_id}, {"$set": fields})
+
+
+async def _run_generation_job(job_id: str):
+    job = await db.generation_jobs.find_one({"id": job_id}, {"_id": 0})
+    if not job:
+        return
+    kind, payload, user_id = job["kind"], job["payload"], job["user_id"]
+    try:
+        await _job_set(job_id, status="running", progress=8, stage="Understanding your brief")
+        if kind == "template-generate":
+            brand = await _get_brand(user_id, payload.get("brand_id"))
+            idea = f"{payload.get('topic','')}. Industry: {payload.get('industry','')}{(' / ' + payload['subindustry']) if payload.get('subindustry') else ''}. Audience: {payload.get('audience') or 'general'}."
+            if payload.get("brief"): idea += f"\nBrief: {payload['brief']}"
+            if payload.get("cta"): idea += f"\nCTA: {payload['cta']}"
+            await _job_set(job_id, progress=35, stage="Writing your content")
+            fmt = payload.get("format", "Carousel")
+            if _kind_from_format(fmt) == "post":
+                content = await ai_service.generate_post(idea, payload.get("campaign_goal", "Awareness"), payload.get("platform", "LinkedIn"), brand, payload.get("style") or None)
+            else:
+                content = await ai_service.generate_carousel(idea, payload.get("campaign_goal", "Awareness"), payload.get("platform", "LinkedIn"), brand, int(payload.get("slides", 7)), payload.get("style") or None)
+            await _job_set(job_id, progress=85, stage="Rendering preview")
+            proj = await _create_project_from_content(user_id, content.get("projectTitle", payload.get("topic", "Template")[:60]), payload.get("platform", "LinkedIn"), _kind_from_format(fmt), content, payload.get("brand_id"), {"generatedIndustry": payload.get("industry"), "language": payload.get("language", "en")})
+            await _log_usage(user_id, "ai-template", ai_service.MODEL_HIGH)
+            await _track(user_id, "ai_template_generate", {"industry": payload.get("industry")})
+            result = {"project_id": proj["id"]}
+
+        elif kind == "generate-similar":
+            t = await db.templates.find_one({"$or": [{"id": payload.get("template_id")}, {"templateId": payload.get("template_id")}]}, {"_id": 0})
+            if not t:
+                raise ValueError("Template not found")
+            brand = await _get_brand(user_id, payload.get("brand_id")) if payload.get("brand_id") else None
+            platform = (t.get("platforms") or ["LinkedIn"])[0]
+            idea = f"{t.get('name')} — {t.get('useCase')}. Industry: {t.get('industry')} / {t.get('subindustry')}."
+            modes = [m for m in payload.get("modes", list(templateeq.VARIATION_STYLES.keys())) if m in templateeq.VARIATION_STYLES]
+            slide_count = t.get("slides") or 7
+            created = []
+
+            async def gen(mode):
+                return mode, await ai_service.generate_carousel(idea, t.get("campaignGoal", "Awareness"), platform, brand, slide_count, templateeq.VARIATION_STYLES[mode])
+            tasks = [asyncio.ensure_future(gen(m)) for m in modes]
+            done_count = 0
+            for fut in asyncio.as_completed(tasks):
+                try:
+                    mode, content = await fut
+                    content["style"] = mode
+                    proj = await _create_project_from_content(user_id, f"{t['name']} · {mode}", platform, _kind_from_format(t.get("format")), content, payload.get("brand_id"), {"from_template": t["id"], "variantMode": mode})
+                    created.append(proj["id"])
+                except Exception as ve:
+                    logger.error(f"variant failed: {ve}")
+                done_count += 1
+                await _job_set(job_id, progress=10 + int(80 * done_count / max(1, len(modes))), stage=f"Generated {done_count}/{len(modes)} variants")
+            if not created:
+                raise ValueError("All variants failed")
+            await _track(user_id, "generate_similar", {"templateId": t["templateId"], "count": len(created)})
+            result = {"created": created}
+
+        elif kind == "campaign-generate":
+            brand = await _get_brand(user_id, payload.get("brand_id"))
+            await _job_set(job_id, progress=30, stage="Building campaign strategy")
+            content = await ai_service.generate_campaign(payload.get("brief", ""), payload.get("goal", "Awareness"), payload.get("platforms", ["LinkedIn"]), brand, payload.get("asset_types", []), payload.get("template"))
+            await _job_set(job_id, progress=88, stage="Optimizing per platform")
+            camp = {"id": f"camp_{uuid.uuid4().hex[:10]}", "user_id": user_id, "type": "campaign", "kind": "campaign",
+                    "title": content.get("campaignTitle", payload.get("brief", "")[:60]), "platforms": payload.get("platforms", []),
+                    "goal": payload.get("goal"), "brand_id": payload.get("brand_id"), "status": "Draft", "content": content,
+                    "created_at": iso(now_utc()), "modified_at": iso(now_utc())}
+            await db.projects.insert_one(camp)
+            await _log_usage(user_id, "campaign", ai_service.MODEL_HIGH)
+            result = {"project_id": camp["id"]}
+        else:
+            raise ValueError(f"Unknown job kind: {kind}")
+
+        await _job_set(job_id, status="completed", progress=100, stage="Ready", result=result, error=None)
+    except Exception as e:
+        logger.exception("generation job failed")
+        await _job_set(job_id, status="failed", stage="Failed", error=str(e))
+
+
+@api_router.post("/jobs")
+async def start_job(payload: JobStartInput, user: User = Depends(get_current_user)):
+    if payload.kind not in ("template-generate", "generate-similar", "campaign-generate"):
+        raise HTTPException(status_code=400, detail="Invalid job kind")
+    job = {"id": f"job_{uuid.uuid4().hex[:12]}", "user_id": user.user_id, "kind": payload.kind,
+           "payload": payload.payload, "status": "queued", "progress": 0, "stage": "Queued",
+           "result": None, "error": None, "retry_count": 0,
+           "created_at": iso(now_utc()), "updated_at": iso(now_utc())}
+    await db.generation_jobs.insert_one(job)
+    job.pop("_id", None)
+    asyncio.create_task(_run_generation_job(job["id"]))
+    return {"job_id": job["id"], "status": "queued"}
+
+
+@api_router.get("/jobs/{job_id}")
+async def get_job(job_id: str, user: User = Depends(get_current_user)):
+    job = await db.generation_jobs.find_one({"id": job_id, "user_id": user.user_id}, {"_id": 0})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+@api_router.post("/jobs/{job_id}/retry")
+async def retry_job(job_id: str, user: User = Depends(get_current_user)):
+    job = await db.generation_jobs.find_one({"id": job_id, "user_id": user.user_id}, {"_id": 0})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job["status"] not in ("failed", "completed"):
+        raise HTTPException(status_code=400, detail="Job is still running")
+    if job.get("retry_count", 0) >= 3:
+        raise HTTPException(status_code=400, detail="Maximum retries reached")
+    await _job_set(job_id, status="queued", progress=0, stage="Queued", error=None,
+                   retry_count=job.get("retry_count", 0) + 1)
+    asyncio.create_task(_run_generation_job(job_id))
+    return {"job_id": job_id, "status": "queued"}
+
+
+# ---------------- Brand Auto-Import ----------------
+class BrandImportInput(BaseModel):
+    url: str
+
+
+@api_router.post("/brands/import-from-url")
+async def import_brand_from_url(payload: BrandImportInput, user: User = Depends(get_current_user)):
+    url = payload.url.strip()
+    if not url.startswith("http"):
+        url = "https://" + url
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 CreateEQ"}) as http:
+            r = await http.get(url)
+        suggested = templateeq.extract_brand_from_html(r.text, str(r.url))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Could not analyze that site: {e}")
+    await _track(user.user_id, "brand_import", {"url": url})
+    return {"suggested": suggested}
 
 
 @api_router.get("/")

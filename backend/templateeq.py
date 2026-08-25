@@ -114,6 +114,7 @@ def template_to_content(tpl: dict, pages: list | None = None) -> dict:
         "campaignObjective": tpl.get("campaignGoal"),
         "audience": tpl.get("useCase"),
         "platform": platform,
+        "accent": theme_for(tpl.get("industry", ""))["accent"],
         "visualDirection": tpl.get("imageDirection"),
         "templateId": tpl.get("templateId"),
         "style": tpl.get("style"),
@@ -135,7 +136,159 @@ VARIATION_STYLES = {
 }
 
 
-def apply_brand_to_content(content: dict, brand: dict) -> dict:
+PAGES_VERSION = 3
+
+# Industry accent colors (Innoira-family, industry-differentiated)
+INDUSTRY_ACCENT = {
+    "Banking & FinTech": "#2962FF", "Real Estate": "#0E7C7B", "Healthcare": "#1FA2A6",
+    "SaaS & AI": "#6A48FF", "E-commerce & Retail": "#E4573D", "Hospitality & Hotels": "#B98A2E",
+    "Restaurants & F&B": "#D2691E", "Travel & Tourism": "#0E8BD6", "Education & EdTech": "#3B5BDB",
+    "Fashion & Luxury": "#8E3B7A", "Beauty & Wellness": "#C05B8E", "Automotive": "#1F2A44",
+    "Professional Services": "#334E86", "Recruitment & HR": "#4E59FF", "Construction & Interiors": "#B7791F",
+    "Insurance": "#1E5F9E", "Telecom": "#5A2EC0", "Logistics & Supply Chain": "#0F766E",
+    "Events & Entertainment": "#7A3FF2", "Personal Branding & Creators": "#E0679B",
+}
+_NAVY = "#0B1657"
+_NAVY2 = "#16245C"
+
+
+def _mix(hex_a: str, hex_b: str, t: float) -> str:
+    a = [int(hex_a[i:i+2], 16) for i in (1, 3, 5)]
+    b = [int(hex_b[i:i+2], 16) for i in (1, 3, 5)]
+    c = [round(a[i] + (b[i] - a[i]) * t) for i in range(3)]
+    return "#%02X%02X%02X" % tuple(c)
+
+
+def theme_for(industry: str) -> dict:
+    accent = INDUSTRY_ACCENT.get(industry, "#2962FF")
+    dark = _mix(accent, "#000000", 0.35)
+    gradients = [
+        f"linear-gradient(140deg, {_NAVY} 0%, {accent} 100%)",
+        f"linear-gradient(140deg, {accent} 0%, {dark} 100%)",
+        f"linear-gradient(140deg, {_NAVY2} 0%, {accent} 100%)",
+        f"linear-gradient(140deg, {dark} 0%, {_NAVY} 100%)",
+    ]
+    return {"accent": accent, "gradients": gradients}
+
+
+def _supporting_points(tpl: dict) -> list:
+    ind = tpl.get("industry", "")
+    goal = tpl.get("campaignGoal", "")
+    return [
+        f"Built for {ind.lower()} teams who want {goal.lower()} without the busywork.",
+        "Clear, credible and easy to act on.",
+        "Designed to adapt to your brand in one click.",
+    ]
+
+
+def build_master_pages_v2(tpl: dict) -> list:
+    """Richer, style-aware editable master pages. Adds subheads, bullet points and
+    varied layout types per slide while staying original and editable."""
+    base = build_master_pages(tpl)
+    style = (tpl.get("style") or "").lower()
+    points = _supporting_points(tpl)
+    theme = theme_for(tpl.get("industry", ""))
+    grads = theme["gradients"]
+    layout_cycle = ["cover", "statement", "list", "quote", "stat", "split", "cta"]
+    for i, p in enumerate(base):
+        low = (p.get("purpose") or "").lower()
+        p["subheadline"] = "" if i == 0 else f"{tpl.get('subindustry') or tpl.get('industry')}"
+        p["bg"] = grads[i % len(grads)]
+        p["accent"] = theme["accent"]
+        # bullets on list-like slides
+        if any(k in low for k in ("benefit", "feature", "checklist", "steps", "differentiator", "how it works", "faq")):
+            p["bullets"] = points
+            p["layoutType"] = "list"
+        elif "proof" in low or "result" in low or "case" in low or "testimonial" in low:
+            p["layoutType"] = "quote"
+        elif i == 0:
+            p["layoutType"] = "cover"
+        elif i == len(base) - 1:
+            p["layoutType"] = "cta"
+        else:
+            p["layoutType"] = layout_cycle[i % len(layout_cycle)]
+        # style flavor
+        if "minimal" in style:
+            p["density"] = "low"
+        elif "bold" in style or "offer" in style:
+            p["density"] = "high"
+        else:
+            p["density"] = "medium"
+        p["pagesVersion"] = PAGES_VERSION
+    return base
+
+
+# ---------- Brand extraction from website ----------
+def extract_brand_from_html(html: str, base_url: str) -> dict:
+    """Best-effort brand inference from a webpage. Returns SUGGESTED fields for user review."""
+    import re
+    from urllib.parse import urljoin
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(html, "html.parser")
+
+    def meta(prop):
+        tag = soup.find("meta", attrs={"property": prop}) or soup.find("meta", attrs={"name": prop})
+        return (tag.get("content") if tag else "") or ""
+
+    name = meta("og:site_name") or (soup.title.string.strip() if soup.title and soup.title.string else "")
+    if name and "|" in name:
+        name = name.split("|")[0].strip()
+    if name and "-" in name and len(name) > 30:
+        name = name.split("-")[0].strip()
+    description = meta("description") or meta("og:description")
+    tagline = (meta("og:title") or "")[:80]
+
+    # Logo
+    logo = ""
+    for sel in [("meta", {"property": "og:image"})]:
+        t = soup.find(*sel[:1], attrs=sel[1])
+        if t and t.get("content"):
+            logo = urljoin(base_url, t["content"]); break
+    if not logo:
+        icon = soup.find("link", rel=lambda v: v and "icon" in v.lower())
+        if icon and icon.get("href"):
+            logo = urljoin(base_url, icon["href"])
+    if not logo:
+        img = soup.find("img", src=lambda v: v and "logo" in v.lower())
+        if img:
+            logo = urljoin(base_url, img["src"])
+
+    # Colors — theme-color + hex colors from inline styles/style tags
+    colors = []
+    tc = soup.find("meta", attrs={"name": "theme-color"})
+    if tc and tc.get("content", "").startswith("#"):
+        colors.append(tc["content"])
+    style_text = " ".join(s.get_text() for s in soup.find_all("style"))
+    style_text += " ".join(t.get("style", "") for t in soup.find_all(style=True))
+    hexes = re.findall(r"#(?:[0-9a-fA-F]{6})", style_text)
+    # frequency rank, skip near-white/near-black extremes for accent choice
+    from collections import Counter
+    freq = [c for c, _ in Counter(h.lower() for h in hexes).most_common(12)]
+    for c in freq:
+        if c not in colors:
+            colors.append(c)
+
+    def pick(default):
+        return colors.pop(0) if colors else default
+    primary = pick("#0B1657")
+    accent = pick("#2962FF")
+
+    # Fonts
+    fonts = re.findall(r"font-family:\s*([^;\"']+)", style_text, re.I)
+    heading_font = ""
+    if fonts:
+        first = fonts[0].split(",")[0].strip().strip("'\"")
+        heading_font = first
+    google = soup.find("link", href=lambda v: v and "fonts.googleapis.com" in v)
+    if google and not heading_font:
+        m = re.search(r"family=([^:&]+)", google.get("href", ""))
+        if m:
+            heading_font = m.group(1).replace("+", " ")
+
+    return {
+        "name": name[:60], "tagline": tagline, "primary_color": primary, "accent_color": accent,
+        "fonts": heading_font, "logo_url": logo, "website": base_url, "instructions": (description or "")[:280],
+    }
     """Deterministic brand binding: colors, logo, tone flags. Preserves layout/hierarchy."""
     content = dict(content)
     content["brand"] = {

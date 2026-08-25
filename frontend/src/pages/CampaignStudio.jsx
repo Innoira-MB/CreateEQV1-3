@@ -2,9 +2,10 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { Sparkles, Check, Loader2, ArrowRight, ChevronRight } from "lucide-react";
+import { Sparkles, Check, Loader2, ArrowRight, ChevronRight, RefreshCw } from "lucide-react";
 import api from "@/lib/api";
 import { PLATFORMS, GOALS, ASSET_TYPES } from "@/lib/constants";
+import { useJob } from "@/lib/useJob";
 
 const PIPELINE = [
   "Brief", "Strategy", "Story", "Copy", "Creative Direction",
@@ -19,8 +20,7 @@ export default function CampaignStudio() {
   const [assetTypes, setAssetTypes] = useState(["LinkedIn carousel", "LinkedIn posts", "Instagram posts", "X posts"]);
   const [brandId, setBrandId] = useState(null);
   const [brands, setBrands] = useState([]);
-  const [generating, setGenerating] = useState(false);
-  const [stage, setStage] = useState(0);
+  const job = useJob();
 
   useEffect(() => { api.get("/brands").then((r) => setBrands(r.data)).catch(() => {}); }, []);
 
@@ -29,37 +29,36 @@ export default function CampaignStudio() {
   const toggleAsset = (a) =>
     setAssetTypes((s) => (s.includes(a) ? s.filter((x) => x !== a) : [...s, a]));
 
-  const generate = async () => {
+  const generate = () => {
     if (!brief.trim()) return toast.error("Add a brief to generate a campaign");
     if (!platforms.length) return toast.error("Select at least one platform");
-    setGenerating(true);
-    setStage(0);
-    const timer = setInterval(() => setStage((s) => Math.min(PIPELINE.length - 1, s + 1)), 2600);
-    try {
-      const res = await api.post("/campaigns/generate", {
-        brief, goal, platforms, brand_id: brandId, asset_types: assetTypes,
-      });
-      clearInterval(timer);
-      toast.success("Your campaign is ready!");
-      navigate(`/projects/${res.data.id}`);
-    } catch (e) {
-      clearInterval(timer);
-      setGenerating(false);
-      toast.error(e?.response?.data?.detail || "Campaign generation failed. Please try again.");
-    }
+    job.start("campaign-generate", { brief, goal, platforms, brand_id: brandId, asset_types: assetTypes }, {
+      onDone: (res) => { toast.success("Your campaign is ready!"); navigate(`/projects/${res.project_id}`); },
+      onError: (e) => toast.error(e || "Campaign generation failed"),
+    });
   };
 
-  if (generating) {
+  const generating = job.status === "queued" || job.status === "running";
+  const failed = job.status === "failed";
+  const stage = Math.round((job.progress / 100) * (PIPELINE.length - 1));
+
+  if (generating || failed) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center px-6">
         <div className="w-full max-w-lg">
           <div className="text-center">
             <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0B1657]">
-              <Loader2 className="h-7 w-7 text-[#2962FF] animate-spin" />
+              {failed ? <RefreshCw className="h-7 w-7 text-[#2962FF]" /> : <Loader2 className="h-7 w-7 text-[#2962FF] animate-spin" />}
             </div>
-            <h2 className="mt-6 font-display text-2xl font-bold text-slate-900">Building your campaign</h2>
-            <p className="mt-2 text-sm text-slate-500">Your AI creative team is orchestrating every asset.</p>
+            <h2 className="mt-6 font-display text-2xl font-bold text-slate-900">{failed ? "Campaign generation failed" : "Building your campaign"}</h2>
+            <p className="mt-2 text-sm text-slate-500">{failed ? job.error : (job.stage || "Your AI creative team is orchestrating every asset.")}</p>
+            {failed && (
+              <button data-testid="campaign-retry" onClick={() => job.retry({ onDone: (res) => navigate(`/projects/${res.project_id}`), onError: (e) => toast.error(e) })} className="mt-5 inline-flex items-center gap-2 cta-primary px-6 py-3 text-sm font-semibold">
+                <RefreshCw className="h-4 w-4" /> Retry
+              </button>
+            )}
           </div>
+          {!failed && (
           <div className="mt-8 space-y-2">
             {PIPELINE.map((s, i) => (
               <div key={s} className={`flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors ${i <= stage ? "border-[#2962FF]/30 bg-[#2962FF]/5" : "border-slate-200"}`}>
@@ -70,6 +69,7 @@ export default function CampaignStudio() {
               </div>
             ))}
           </div>
+          )}
         </div>
       </div>
     );

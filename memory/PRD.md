@@ -36,6 +36,13 @@ Build **CreateEQ — AI Social Content Studio by Innoira Agentic Suite** ("One I
 - Iteration 1: 21/21 backend pytest pass; 3 flagship AI features.
 - Iteration 2: all 6 new flows pass E2E with real GPT-4o + GPT Image 1; no regressions. Only a minor Radix Dialog a11y warning (fixed with DialogDescription).
 
+## Feature batch (2026-06-25) — Async Jobs, Master Design, Detail, Brand Import
+- **Async Job Queue**: POST/GET `/api/jobs`, `/api/jobs/{id}/retry` (asyncio + `generation_jobs` collection) driving live progress + retry for template-generate, generate-similar, campaign-generate. Frontend `lib/useJob.js` polls. Retry ceiling = 3.
+- **Master Design Pass**: all 400 templates Published with `build_master_pages_v2` — per-industry gradient (`theme_for`), accent, bullets; version-aware migration (`adminEdited` guard preserves admin edits).
+- **Template Detail** (`/templates/:slug`, `TemplateDetail.jsx`): multi-slide preview, metadata, provenance, SEO (title + meta), functional Use/Apply Brand/Generate Similar.
+- **Brand Auto-Import**: POST `/api/brands/import-from-url` scrapes site → suggested name/colors/logo/font (review before save); wired into Brand Kit dialog.
+- Verified: iteration_4 — 14/14 backend, full frontend E2E, zero bugs.
+
 ## Backlog / Remaining
 - **P1**: Async job pattern (job_id + polling) for long generations (image ~40-60s, campaign ~40s) to avoid ingress timeouts at scale.
 - **P2**: Calendar + scheduling, real social publishing, analytics, team/roles/approvals, multilingual + RTL, A/B variations, admin console, Stripe billing, CSV bulk create, PNG/PDF/ZIP export rendering.

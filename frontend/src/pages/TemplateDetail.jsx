@@ -1,0 +1,102 @@
+import React, { useEffect, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { ArrowLeft, Loader2, ArrowRight, Palette, Wand2, Heart } from "lucide-react";
+import api from "@/lib/api";
+import CarouselViewer from "@/components/CarouselViewer";
+import { platformById } from "@/lib/constants";
+import { useJob } from "@/lib/useJob";
+
+function Meta({ label, value }) {
+  if (!value) return null;
+  return <div><span className="text-xs font-semibold uppercase tracking-wide text-[#6E7492]">{label}</span><p className="text-[#0B1657]">{value}</p></div>;
+}
+
+export default function TemplateDetail() {
+  const { slug } = useParams();
+  const navigate = useNavigate();
+  const [t, setT] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [brands, setBrands] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const job = useJob();
+
+  useEffect(() => {
+    api.get(`/templates/${slug}`).then((r) => {
+      setT(r.data);
+      document.title = `${r.data.name} — ${r.data.industry} Template | CreateEQ`;
+      let m = document.querySelector('meta[name="description"]');
+      if (!m) { m = document.createElement("meta"); m.name = "description"; document.head.appendChild(m); }
+      m.content = `${r.data.useCase}. ${r.data.industry} ${r.data.format} template for ${r.data.campaignGoal}. Edit and publish with CreateEQ.`;
+    }).catch(() => toast.error("Template not found")).finally(() => setLoading(false));
+    api.get("/brands").then((r) => setBrands(r.data)).catch(() => {});
+    return () => { document.title = "CreateEQ"; };
+  }, [slug]);
+
+  if (loading) return <div className="flex justify-center py-24"><Loader2 className="h-6 w-6 animate-spin text-[#2962FF]" /></div>;
+  if (!t) return <div className="text-center py-24 text-[#6E7492]">Template not found.</div>;
+
+  const use = async () => {
+    setBusy(true);
+    try { const r = await api.post(`/templates/${t.id}/use`, {}); toast.success("Ready to edit"); navigate(`/projects/${r.data.id}`); }
+    catch (e) { toast.error("Failed"); setBusy(false); }
+  };
+  const applyBrand = async () => {
+    if (!brands.length) { toast.error("Create a Brand Kit first"); return navigate("/brand-kits"); }
+    setBusy(true);
+    try { const r = await api.post(`/templates/${t.id}/apply-brand`, { brand_id: brands[0].id }); toast.success(`Applied ${brands[0].name}`); navigate(`/projects/${r.data.id}`); }
+    catch (e) { toast.error("Failed"); setBusy(false); }
+  };
+  const similar = () => {
+    job.start("generate-similar", { template_id: t.id }, {
+      onDone: () => { toast.success("Variants created"); navigate("/projects"); },
+      onError: (e) => toast.error(e || "Failed"),
+    });
+  };
+
+  if (job.status === "queued" || job.status === "running") {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center px-6 text-center">
+        <div className="w-full max-w-sm">
+          <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl" style={{ background: "var(--ceq-grad-cta)" }}><Wand2 className="h-7 w-7 text-white" /></div>
+          <h2 className="mt-6 font-display text-2xl font-bold text-[#0B1657]">Generating variants</h2>
+          <p className="mt-1 text-sm text-[#6E7492]">{job.stage}</p>
+          <div className="mt-5 h-2 rounded-full bg-[#E6EAFF] overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${job.progress}%`, background: "var(--ceq-grad-cta)" }} /></div>
+        </div>
+      </div>
+    );
+  }
+
+  const plat = platformById(t.platforms?.[0]);
+  return (
+    <div className="max-w-5xl mx-auto px-6 py-8">
+      <button data-testid="detail-back" onClick={() => navigate("/templates")} className="inline-flex items-center gap-2 text-sm font-semibold text-[#6E7492] hover:text-[#0B1657]"><ArrowLeft className="h-4 w-4" /> All templates</button>
+      <div className="mt-4 grid md:grid-cols-2 gap-8">
+        <div className="ceq-card rounded-2xl p-6">
+          <CarouselViewer slides={t.pages || []} ratio="4/5" accent={t.accent || plat.color} />
+        </div>
+        <div>
+          <span className="inline-block rounded-full px-3 py-1 text-xs font-semibold" style={{ background: `${t.accent || "#2962FF"}18`, color: t.accent || "#2962FF" }}>{t.industry} · {t.subindustry}</span>
+          <h1 className="mt-3 font-display text-3xl font-extrabold text-[#0B1657]">{t.name}</h1>
+          <p className="mt-2 text-[#6E7492]">{t.useCase}</p>
+          <div className="mt-5 grid grid-cols-2 gap-4 text-sm">
+            <Meta label="Goal" value={t.campaignGoal} />
+            <Meta label="Funnel" value={t.funnelStage} />
+            <Meta label="Format" value={`${t.format} · ${t.slides} slides`} />
+            <Meta label="Platforms" value={(t.platforms || []).join(", ")} />
+            <Meta label="Style" value={t.style} />
+            <Meta label="Recommended CTA" value={t.defaultCTA} />
+          </div>
+          <div className="mt-6 space-y-2">
+            <button data-testid="detail-page-use" disabled={busy} onClick={use} className="w-full inline-flex items-center justify-center gap-2 cta-primary px-5 py-3 text-sm font-semibold disabled:opacity-60">Use Template <ArrowRight className="h-4 w-4" /></button>
+            <div className="grid grid-cols-2 gap-2">
+              <button data-testid="detail-page-brand" disabled={busy} onClick={applyBrand} className="cta-secondary px-4 py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-2"><Palette className="h-4 w-4" /> Apply Brand</button>
+              <button data-testid="detail-page-similar" onClick={similar} className="rounded-[14px] border border-[#B7C2FF] px-4 py-2.5 text-sm font-semibold text-[#6A48FF] hover:bg-[#F7F8FF] inline-flex items-center justify-center gap-2"><Wand2 className="h-4 w-4" /> Generate Similar</button>
+            </div>
+          </div>
+          <p className="mt-4 text-[11px] text-[#6E7492]">Provenance: {t.licenseSource}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
