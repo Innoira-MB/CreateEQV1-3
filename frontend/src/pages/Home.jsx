@@ -43,14 +43,14 @@ function Header({ navigate }) {
           <a href="#create" className="hover:text-slate-900 transition-colors">What you create</a>
           <a href="#campaign" className="hover:text-slate-900 transition-colors">One Brief</a>
           <a href="#modes" className="hover:text-slate-900 transition-colors">Express → Designer</a>
-          <a href="#pricing" className="hover:text-slate-900 transition-colors">Pricing</a>
+          <button onClick={() => navigate("/pricing")} className="hover:text-slate-900 transition-colors">Pricing</button>
         </nav>
         <div className="flex items-center gap-3">
           <button data-testid="header-login-btn" onClick={() => navigate("/login")} className="text-sm font-semibold text-slate-600 hover:text-slate-900 hidden sm:block">
             Log in
           </button>
           <button data-testid="header-create-free-btn" onClick={() => navigate("/login")} className="inline-flex items-center gap-1.5 cta-primary px-5 py-2.5 text-sm font-semibold">
-            Create Free <ArrowRight className="h-4 w-4" />
+            Start Free <ArrowRight className="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -89,15 +89,16 @@ export default function Home() {
             <p className="mt-6 text-lg text-slate-300 leading-relaxed max-w-xl">
               Turn a single idea into publish-ready posts, carousels, images and full campaigns — with strategy, copy, design and brand built in.
             </p>
+            <p className="mt-3 text-sm font-semibold text-[#8FB0FF]">Idea → Campaign → Published.</p>
             <div className="mt-9 flex flex-wrap items-center gap-4">
               <button data-testid="hero-create-free-btn" onClick={() => navigate("/login")} className="inline-flex items-center gap-2 cta-primary px-7 py-3.5 text-sm font-semibold">
-                Create Free <ArrowRight className="h-4 w-4" />
+                Start 7-Day Free Trial <ArrowRight className="h-4 w-4" />
               </button>
-              <a href="#create" data-testid="hero-see-action-btn" className="inline-flex items-center gap-2 cta-secondary px-7 py-3.5 text-sm font-semibold">
-                See what you create
-              </a>
+              <button data-testid="hero-see-pricing-btn" onClick={() => navigate("/pricing")} className="inline-flex items-center gap-2 cta-secondary px-7 py-3.5 text-sm font-semibold">
+                See pricing
+              </button>
             </div>
-            <p className="mt-6 text-base text-slate-400">From idea to publish-ready social content in under 10 minutes.</p>
+            <p className="mt-6 text-base text-slate-400">From idea to campaign in under 10 minutes. No credit card required.</p>
           </div>
           <motion.div {...fade} className="ceq-float">
             <div className="relative rounded-3xl ceq-glass p-3 shadow-2xl">
@@ -287,7 +288,7 @@ export default function Home() {
                     <li key={f} className="flex items-center gap-2 text-sm text-slate-700"><Check className="h-4 w-4 text-[#2962FF] shrink-0" /> {f}</li>
                   ))}
                 </ul>
-                <button data-testid={`pricing-${p.name.toLowerCase()}-btn`} onClick={() => navigate("/login")} className={`mt-8 w-full rounded-full px-5 py-3 text-sm font-semibold transition-colors ${p.featured ? "bg-[#2962FF] text-white hover:bg-[#1D50E0]" : "bg-[#0B1657] text-white hover:bg-[#16245C]"}`}>
+                <button data-testid={`pricing-${p.name.toLowerCase()}-btn`} onClick={() => navigate("/pricing")} className={`mt-8 w-full rounded-full px-5 py-3 text-sm font-semibold transition-colors ${p.featured ? "bg-[#2962FF] text-white hover:bg-[#1D50E0]" : "bg-[#0B1657] text-white hover:bg-[#16245C]"}`}>
                   {p.cta}
                 </button>
               </motion.div>

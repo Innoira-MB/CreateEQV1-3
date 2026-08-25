@@ -24,11 +24,11 @@ export default function Dashboard() {
   const { user } = useAuth();
   const [prompt, setPrompt] = useState("");
   const [projects, setProjects] = useState([]);
-  const [stats, setStats] = useState({ projects: 0, campaigns: 0, generations: 0, brands: 0 });
+  const [usage, setUsage] = useState({ campaigns: 0, contentAssets: 0, aiImages: 0, brands: 0, hoursSaved: 0 });
 
   useEffect(() => {
     api.get("/projects").then((r) => setProjects(r.data.slice(0, 6))).catch(() => {});
-    api.get("/stats").then((r) => setStats(r.data)).catch(() => {});
+    api.get("/billing/usage").then((r) => setUsage(r.data)).catch(() => {});
   }, []);
 
   const go = () => {
@@ -59,18 +59,37 @@ export default function Dashboard() {
         </button>
       </div>
 
-      {/* Stats */}
-      <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {[
-          { l: "Projects", v: stats.projects }, { l: "Campaigns", v: stats.campaigns },
-          { l: "Generations", v: stats.generations }, { l: "Brand Kits", v: stats.brands },
-        ].map((s) => (
-          <div key={s.l} className="rounded-xl border border-slate-200 bg-white p-4">
-            <p className="font-display text-2xl font-bold text-slate-900">{s.v}</p>
-            <p className="text-xs text-slate-500">{s.l}</p>
-          </div>
-        ))}
+      {/* This month — value-based */}
+      <div className="mt-6">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">This month</p>
+        <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-4">
+          {[
+            { l: "Campaigns created", v: usage.campaigns },
+            { l: "Content assets", v: usage.contentAssets },
+            { l: "Hours saved", v: usage.hoursSaved },
+            { l: "Brands active", v: usage.brands },
+          ].map((s) => (
+            <div key={s.l} data-testid={`stat-${s.l.split(" ")[0].toLowerCase()}`} className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="font-display text-2xl font-bold text-slate-900">{s.v ?? 0}</p>
+              <p className="text-xs text-slate-500">{s.l}</p>
+            </div>
+          ))}
+        </div>
       </div>
+
+      {/* Recommended next action */}
+      {projects.length > 0 && (
+        <div className="mt-6 rounded-2xl border border-[#B7C2FF] bg-gradient-to-r from-[#2962FF]/5 to-[#6A48FF]/5 p-5 flex flex-wrap items-center justify-between gap-4" data-testid="recommended-action">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-[#0B1657] flex items-center justify-center"><Megaphone className="h-5 w-5 text-[#2962FF]" /></div>
+            <div>
+              <p className="font-semibold text-sm text-slate-900">Turn your latest content into a 7-post campaign</p>
+              <p className="text-xs text-slate-500">One brief → strategy, copy, imagery and a publishing calendar.</p>
+            </div>
+          </div>
+          <button data-testid="reco-campaign-btn" onClick={() => navigate("/campaign-studio")} className="inline-flex items-center gap-2 cta-primary px-5 py-2.5 text-sm font-semibold">Create Campaign <ArrowRight className="h-4 w-4" /></button>
+        </div>
+      )}
 
       {/* Quick actions */}
       <h2 className="mt-10 font-display text-lg font-bold text-slate-900">Quick actions</h2>

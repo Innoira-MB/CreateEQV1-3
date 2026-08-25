@@ -12,12 +12,19 @@ const PIPELINE = [
   "Design", "Brand", "Platform Adaptation", "Review",
 ];
 
+const OUTPUTS = [
+  "Campaign strategy", "Target audience", "Content pillars", "Key messages & hooks",
+  "Platform posts & carousels", "Captions & hashtags", "Publishing calendar",
+  "A/B variations", "AI campaign imagery",
+];
+
 export default function CampaignStudio() {
   const navigate = useNavigate();
   const [brief, setBrief] = useState("");
   const [goal, setGoal] = useState("Awareness");
   const [platforms, setPlatforms] = useState(["LinkedIn", "Instagram", "X"]);
   const [assetTypes, setAssetTypes] = useState(["LinkedIn carousel", "LinkedIn posts", "Instagram posts", "X posts"]);
+  const [outputs, setOutputs] = useState(OUTPUTS.filter((o) => o !== "A/B variations" && o !== "AI campaign imagery"));
   const [brandId, setBrandId] = useState(null);
   const [brands, setBrands] = useState([]);
   const job = useJob();
@@ -28,11 +35,13 @@ export default function CampaignStudio() {
     setPlatforms((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const toggleAsset = (a) =>
     setAssetTypes((s) => (s.includes(a) ? s.filter((x) => x !== a) : [...s, a]));
+  const toggleOutput = (o) =>
+    setOutputs((s) => (s.includes(o) ? s.filter((x) => x !== o) : [...s, o]));
 
   const generate = () => {
     if (!brief.trim()) return toast.error("Add a brief to generate a campaign");
     if (!platforms.length) return toast.error("Select at least one platform");
-    job.start("campaign-generate", { brief, goal, platforms, brand_id: brandId, asset_types: assetTypes }, {
+    job.start("campaign-generate", { brief, goal, platforms, brand_id: brandId, asset_types: assetTypes, outputs }, {
       onDone: (res) => { toast.success("Your campaign is ready!"); navigate(`/projects/${res.project_id}`); },
       onError: (e) => toast.error(e || "Campaign generation failed"),
     });
@@ -104,6 +113,21 @@ export default function CampaignStudio() {
             placeholder="Paste an idea, product description, campaign objective or article. e.g. Launch campaign for our new AI-powered fraud detection product targeting banking leaders."
             className="mt-2 w-full rounded-xl border border-slate-200 p-4 text-sm outline-none focus:border-[#2962FF] resize-none"
           />
+        </div>
+
+        <div>
+          <label className="text-sm font-semibold text-slate-900">What should CreateEQ generate?</label>
+          <p className="text-xs text-slate-500 mt-0.5">Pick the campaign outputs you want in this package.</p>
+          <div className="mt-2 flex flex-wrap gap-2" data-testid="campaign-outputs">
+            {OUTPUTS.map((o) => {
+              const on = outputs.includes(o);
+              return (
+                <button key={o} data-testid={`campaign-output-${o.toLowerCase().replace(/[^a-z]+/g, "-").replace(/-$/, "")}`} onClick={() => toggleOutput(o)} className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${on ? "border-[#6A48FF] bg-[#6A48FF]/5 text-[#6A48FF]" : "border-slate-200 text-slate-500"}`}>
+                  {on && <Check className="h-3 w-3 inline mr-1" />}{o}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div>

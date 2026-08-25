@@ -1,0 +1,49 @@
+{
+  "summary": "Iteration 7 validated the Phase-1 monetization/entitlement stack end-to-end (backend + frontend). Backend: 13/13 pytest passed in ~4s covering (a) public /billing/plans shape (create/grow/scale/enterprise, 19/190, 49/490 with grow.popular=true, 149/1490, trial 7d & credit_card_required=false, 5 addons); (b) auto 7-day GROW trial on fresh users with trialDaysRemaining=7 and completeCampaign=true+maxBrands=1; (c) all 5 gating vectors — 2nd brand → 402 limit_reached/maxBrands; CREATE plan → campaigns/generate 402 feature_locked/completeCampaign; CREATE plan → /repurpose 402 feature_locked/repurpose; CREATE plan → /projects/{id}/generate-images 402 feature_locked/designerMode (gate fires before ownership check); CREATE plan → /jobs kind=campaign-generate 402; (d) mocked subscribe grow+annual returns mocked:true and status=active, then GET reflects unlocked completeCampaign; (e) cancel sets status=canceled and entitlements.locked=true, /express/generate returns 402 workspace_locked, but /brands and /projects still return preserved data; (f) admin GET/PUT /admin/plans persists price_monthly override (create=25) and is reflected in public /billing/plans, then reset works; (g) admin POST+GET /admin/coupons round-trips; (h) non-admin gets 403 on all 4 admin routes. Frontend E2E: /pricing renders 'One Brief. Your Entire Campaign.', 3 plan cards (create/grow/scale) with grow marked 'Most popular', monthly $49 ↔ annual $490 toggle, comparison-table, enterprise-cta 'Talk to Sales', pricing-start-trial visible; authenticated (auto-trial) session shows trial-banner text 'You're on the CreateEQ Grow trial — 7 days remaining. / Continue with Grow — $49/mo', plan-badge='TRIAL' next to user menu, Dashboard value stats stat-campaigns/stat-content/stat-hours/stat-brands present (Brands active=1 sourced from /api/billing/usage); upgrade-dialog opens on ceq:upgrade event and 'See plans' routes to /pricing; /settings/billing shows billing-plan-badge='GROW', all 5 addon-* cards (brand/images/content/user/client), billing-change-plan and billing-cancel-open→billing-cancel-confirm flow; /campaign-studio shows 9 campaign-output-* chips inside campaign-outputs and toggles.",
+  "feature_verdicts": [
+    "Public /api/billing/plans shape (prices, popular flag, trial config, 5 addons) — PASS.",
+    "Auto 7-day GROW trial on fresh user w/ maxBrands=1 + completeCampaign=true — PASS.",
+    "402 gating: 2nd brand (limit_reached), CREATE-plan campaigns/generate (feature_locked completeCampaign), repurpose, projects/{id}/generate-images (designerMode), jobs campaign-generate — PASS on all 5.",
+    "Mocked subscribe {grow, annual} activates with mocked:true and unlocks entitlements — PASS.",
+    "Cancel → status=canceled → entitlements.locked=true → /express/generate returns 402 workspace_locked; /brands + /projects still return preserved data — PASS.",
+    "Admin /admin/plans GET+PUT override persists & reflects in public /billing/plans (then resets) — PASS.",
+    "Admin /admin/coupons create+list round-trip — PASS.",
+    "Non-admin user gets 403 on all admin billing/coupons routes — PASS.",
+    "Public /pricing page: headline, 3 plan cards, Grow=Most popular, monthly/annual toggle ($49↔$490), comparison-table, enterprise-cta, start-trial CTA — PASS.",
+    "TrialBanner + PlanBadge (TRIAL) in AppShell for a trialing user — PASS.",
+    "Dashboard value stats (stat-campaigns/content/hours/brands) sourced from /api/billing/usage — PASS.",
+    "Global upgrade-dialog listens to ceq:upgrade and See plans routes to /pricing — PASS.",
+    "/settings/billing renders plan badge (GROW), 5 addons, change-plan, cancel flow — PASS.",
+    "Campaign Studio output picker: 9 chips, toggling works for entitled trial user — PASS."
+  ],
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration7_billing.py",
+    "/app/test_reports/pytest/iteration7.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is ~1641 lines and now hosts the entire billing/entitlement subsystem inline. Strongly recommend extracting routers/billing.py (plans/subscription/subscribe/cancel/usage) and routers/admin_billing.py (admin plans+coupons) plus a services/entitlements.py so plans.py + enforcement + endpoints live in cohesive modules. Repeated recommendation from iter4-6.",
+    "billing_cancel does not verify a subscription exists before update — if a user cancels without any subscription row, the update_one is a no-op yet the endpoint returns ok:true/status='canceled'. Consider returning 404 or 409 for clarity.",
+    "billing_subscribe accepts any plan except 'enterprise' but does not validate 'cycle' against ('monthly','annual'). Invalid cycles silently default to 30-day period. Add pydantic Literal or explicit validation.",
+    "_get_subscription lazily inserts a trial on FIRST call, so any endpoint that reads the sub triggers trial creation. This is fine functionally but couples read-side to write-side and slightly inflates 'trial_started' analytics if a user only browses. Consider explicit trial start on first authenticated /auth/me or dashboard load.",
+    "_period_start for active/canceled subscriptions returns start-of-month of *now*, not the anniversary of subscribe date. For annual subscribers this under-reports usage window boundaries. Acceptable for MVP but worth revisiting when real billing lands.",
+    "PLANS['create'].entitlements.completeCampaign=False but TRIAL_ENTITLEMENTS.completeCampaign=True while maxBrands=1 for both trial and create — clarify in-app messaging why a trial user CAN generate a full campaign but the paid Create plan cannot (currently no explicit UI hint).",
+    "Admin PUT /admin/plans accepts an arbitrary dict (no schema). Malformed payloads (e.g. plans.grow.price_monthly='hello') would be merged & reflected publicly. Add pydantic model for overrides shape."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration7_billing.py (new — 13 tests: plans public shape, auto-trial, 5 gating vectors, subscribe+cancel+preservation, admin plans+coupons+403, regression)"
+  ],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% (pricing public, trial UX, dashboard stats, upgrade-dialog+navigate, billing page + cancel flow, campaign output picker)"},
+  "test_credentials": "Backend pytest spins ephemeral user+session per test via mongodb inserts (see helper _mk_user in test_iteration7_billing.py). Frontend session used for Playwright: user_id=test-fe-iter7-1787655221027, session_token=test_sess_fe_iter7_1787655221029 (email qa+feiter71787655221029@qa-nonadmin.example — non-admin trial user, 1 pre-created brand to trigger maxBrands limit). Not cleaned up — will expire in 7 days.",
+  "seed_data_creation": "1 non-admin FE trial user + 1 brand_kit (brand_1d7e566dfd 'Existing Brand') so /brands POST triggers limit_reached. Pytest cleans up its own users via module-scoped cleanup fixture.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "1) Test creds above — trial user has 1 existing brand so any additional POST /api/brands returns 402 limit_reached (useful for repro). 2) enforce_feature fires BEFORE ownership lookup for /projects/{id}/generate-images, so fake project ids work for pure gating tests (verified). 3) POST /api/billing/subscribe with {plan:'create'} is the fastest path to a plan-gated user; otherwise fresh users are auto-trialed to GROW. 4) POST /api/billing/cancel does not require an existing subscription — silently succeeds, still sets status='canceled'. 5) Coupons collection lives in db.coupons; test creates TEST-prefixed codes and cleans up. 6) ceq:upgrade CustomEvent is dispatched by axios interceptor only for status===402; native fetch() bypasses it, so UI tests should use axios-based flows or dispatch the event manually. 7) Iteration 5 v4 within-industry gradient rotation carry-over still unresolved (not tested this iteration).",
+  "rca of the issue": "N/A — all 13 backend + 6 frontend assertions passed. No new bugs found. All Phase-1 monetization features (plans catalogue, auto-trial, gating with 402 detail contract, mocked subscribe/cancel, read-only preservation on expiry, admin pricing/coupon control, upgrade-dialog UX, billing settings, dashboard value stats, campaign output picker) function as specified. Only code-review-quality suggestions (server.py split, cycle validation, admin overrides schema) — not blocking."
+}

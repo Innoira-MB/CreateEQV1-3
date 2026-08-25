@@ -59,7 +59,19 @@ Build **CreateEQ — AI Social Content Studio by Innoira Agentic Suite** ("One I
 - **Landing page restructure** (`Home.jsx`): reordered Hero → What you create (live demo) → One Brief → Express→Designer → How it works → AI team + platform adaptation → Pricing → FAQ → Final CTA; consistent py-28 rhythm, SectionHeading pattern, elegant spacing. Fixed jszip/pako source-map compile error via GENERATE_SOURCEMAP=false.
 - Verified: iteration_6 — backend 13/13, frontend E2E all 5 features + landing PASS, zero bugs.
 
+## Feature batch (2026-06-19) — Monetization Phase 1 (repositioning + plans + trial + entitlements)
+Repositioned to **"AI Content & Campaign Studio — One Brief. Your Entire Campaign."** (Home, AppShell, Pricing).
+- **Entitlement engine** (`backend/plans.py`): CREATE/GROW/SCALE/ENTERPRISE with structured entitlements (maxBrands/maxUsers/maxContentAssets/maxAIImages/completeCampaign/designerMode/customTemplates/socialScheduling/advancedAnalytics/clientWorkspaces/bulkGeneration/whiteLabel/apiAccess/prioritySupport/repurpose). Prices $19/$49/$149 mo · $190/$490/$1490 yr. Admin DB overrides (`plan_config`) merge over code defaults → change pricing without deploy.
+- **7-day free trial** (GROW experience, NO credit card by default, admin-switchable): auto-provisioned on first billing/enforced call (`subscriptions` collection). `trial_days_remaining`, expiry → read-only (data preserved, never deleted).
+- **Feature gating** (server-side): `enforce_not_locked/enforce_feature/enforce_limit` raise 402 `{code,message,feature,upgrade_to,plan}` on brands, express/campaign/repurpose/images/template-use/project-images/jobs. Frontend `api.js` interceptor → global **upgrade dialog** (`BillingContext`).
+- **Billing endpoints**: `/api/billing/plans` (public), `/billing/subscription`, `/billing/usage`, `/billing/start-trial`, `/billing/subscribe` (MOCKED checkout — no real gateway yet), `/billing/cancel` (+pause+reason); admin `/admin/plans` GET/PUT, `/admin/coupons` GET/POST.
+- **Frontend**: `/pricing` (public: 3 cards, GROW=Most Popular, monthly/annual toggle, comparison table, Enterprise Talk-to-Sales, trial CTA); `/settings/billing` (plan, usage bars, value stats, add-ons, cancel w/ reasons, pause); AppShell **TrialBanner** + **PlanBadge** + Billing menu; value-based Dashboard ("This month" campaigns/assets/hours saved/brands + recommended action); Campaign Studio **output picker**.
+- Verified: iteration_7 — backend 13/13, frontend E2E all green, zero bugs. **Checkout is MOCKED** (real payment gateway deferred by user choice).
+
 ## Deferred (next up)
+- **Phase 2**: admin pricing/promo UI + SaaS admin analytics & trial funnel, add-ons purchase, downgrade archiving, expanded usage events.
+- **Phase 3**: Client Campaign Generator (SCALE), client workspaces/approvals/roles, expanded Industry Template Library + private team libraries.
+- Real payment gateway (Stripe) wiring to replace mocked checkout.
 - Content Calendar (schedule by platform/date/time), One-Click Export (PDF/PNG pack), Visual Consistency Lock (locked subject/lighting/palette across campaign images), real AI cover image per template, durable Redis-backed workers.
 
 ## Backlog / Remaining

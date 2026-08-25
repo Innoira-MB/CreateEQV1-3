@@ -17,6 +17,7 @@ import ai_service
 import storage
 import templateeq
 import industry_system
+import plans as plans_mod
 import asyncio
 
 ROOT_DIR = Path(__file__).parent
@@ -283,6 +284,8 @@ async def list_brands(user: User = Depends(get_current_user)):
 
 @api_router.post("/brands", response_model=BrandKit)
 async def create_brand(payload: BrandKitInput, user: User = Depends(get_current_user)):
+    count = await db.brand_kits.count_documents({"user_id": user.user_id})
+    await enforce_limit(user.user_id, "maxBrands", count, upgrade_to="grow")
     brand = BrandKit(user_id=user.user_id, **payload.model_dump())
     await db.brand_kits.insert_one(brand.model_dump())
     return brand
@@ -338,6 +341,7 @@ async def update_project(project_id: str, body: dict, user: User = Depends(get_c
 # ---------------- Generation ----------------
 @api_router.post("/express/generate")
 async def express_generate(payload: ExpressGenerateInput, user: User = Depends(get_current_user)):
+    await enforce_limit(user.user_id, "maxContentAssets", await _assets_used(user.user_id))
     brand = await _get_brand(user.user_id, payload.brand_id)
     goal = "high engagement" if payload.goal == "Let CreateEQ Decide" else payload.goal
     try:
@@ -376,6 +380,7 @@ async def express_generate(payload: ExpressGenerateInput, user: User = Depends(g
 
 @api_router.post("/campaigns/generate")
 async def campaign_generate(payload: CampaignGenerateInput, user: User = Depends(get_current_user)):
+    await enforce_feature(user.user_id, "completeCampaign", upgrade_to="grow")
     brand = await _get_brand(user.user_id, payload.brand_id)
     try:
         content = await ai_service.generate_campaign(
@@ -463,6 +468,7 @@ async def adapt_project(project_id: str, payload: AdaptInput, user: User = Depen
 # ---------------- AI Image Studio (GPT Image 1) ----------------
 @api_router.post("/images/generate")
 async def images_generate(payload: ImageGenInput, user: User = Depends(get_current_user)):
+    await enforce_limit(user.user_id, "maxAIImages", await _images_used(user.user_id))
     brand = None
     prompt = payload.concept
     try:
@@ -566,6 +572,7 @@ async def repurpose(
     text: Optional[str] = Form(None),
     file: Optional[UploadFile] = File(None),
 ):
+    await enforce_feature(user.user_id, "repurpose", upgrade_to="grow")
     source_text = ""
     source_label = "content"
     try:
@@ -845,6 +852,7 @@ async def _create_project_from_content(user_id: str, title: str, platform: str, 
 
 @api_router.post("/templates/{id_or_slug}/use")
 async def use_template(id_or_slug: str, payload: TemplateActionInput, user: User = Depends(get_current_user)):
+    await enforce_limit(user.user_id, "maxContentAssets", await _assets_used(user.user_id))
     t = await _get_published_template(id_or_slug, user)
     content = templateeq.template_to_content(t)
     if payload.brand_id:
@@ -1133,6 +1141,12 @@ async def _run_generation_job(job_id: str):
 async def start_job(payload: JobStartInput, user: User = Depends(get_current_user)):
     if payload.kind not in ("template-generate", "generate-similar", "campaign-generate", "template-cover", "project-images"):
         raise HTTPException(status_code=400, detail="Invalid job kind")
+    if payload.kind == "campaign-generate":
+        await enforce_feature(user.user_id, "completeCampaign", upgrade_to="grow")
+    elif payload.kind == "project-images":
+        await enforce_feature(user.user_id, "designerMode", upgrade_to="grow")
+    elif payload.kind == "template-generate":
+        await enforce_limit(user.user_id, "maxContentAssets", await _assets_used(user.user_id))
     job = {"id": f"job_{uuid.uuid4().hex[:12]}", "user_id": user.user_id, "kind": payload.kind,
            "payload": payload.payload, "status": "queued", "progress": 0, "stage": "Queued",
            "result": None, "error": None, "retry_count": 0,
@@ -1188,6 +1202,7 @@ async def import_brand_from_url(payload: BrandImportInput, user: User = Depends(
 
 @api_router.post("/templates/{id_or_slug}/expand-campaign")
 async def expand_campaign(id_or_slug: str, payload: TemplateActionInput, user: User = Depends(get_current_user)):
+    await enforce_feature(user.user_id, "completeCampaign", upgrade_to="grow")
     t = await _get_published_template(id_or_slug, user)
     brief = f"{t.get('name')}. {t.get('useCase')}. Industry: {t.get('industry')} / {t.get('subindustry')}. Hook: {t.get('hookPattern')}. CTA: {t.get('defaultCTA')}."
     platforms = t.get("platforms") or ["LinkedIn", "Instagram", "X"]
@@ -1288,6 +1303,7 @@ class VisualLockInput(BaseModel):
 
 @api_router.post("/projects/{project_id}/generate-images")
 async def start_project_images(project_id: str, payload: VisualLockInput, user: User = Depends(get_current_user)):
+    await enforce_feature(user.user_id, "designerMode", upgrade_to="grow")
     proj = await db.projects.find_one({"id": project_id, "user_id": user.user_id}, {"_id": 0})
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1363,6 +1379,231 @@ async def design_meta(user: User = Depends(get_current_user)):
             "Recruitment & HR": {"platform": "LinkedIn", "size": "1080x1080", "hint": "'We're hiring' square posts with team faces boost applies."},
         },
     }
+
+
+# ---------------- Billing, Subscriptions & Entitlements ----------------
+async def _plan_overrides() -> dict | None:
+    doc = await db.plan_config.find_one({"key": "overrides"}, {"_id": 0})
+    return doc.get("data") if doc else None
+
+
+async def _get_subscription(user_id: str) -> dict:
+    sub = await db.subscriptions.find_one({"user_id": user_id}, {"_id": 0})
+    if sub:
+        # auto-expire trials/periods
+        now = now_utc()
+        if sub.get("status") == "trialing" and sub.get("trial_end"):
+            end = datetime.fromisoformat(sub["trial_end"]) if isinstance(sub["trial_end"], str) else sub["trial_end"]
+            if end.tzinfo is None:
+                end = end.replace(tzinfo=timezone.utc)
+            if end < now:
+                await db.subscriptions.update_one({"user_id": user_id}, {"$set": {"status": "expired"}})
+                sub["status"] = "expired"
+        return sub
+    # Lazily start a 7-day trial (GROW experience) so users hit value first.
+    ov = await _plan_overrides()
+    cfg = plans_mod.merge_overrides(ov)["trial_config"]
+    start = now_utc()
+    end = start + timedelta(days=int(cfg.get("duration_days", 7)))
+    sub = {"user_id": user_id, "plan": cfg.get("trial_plan", "grow"), "status": "trialing",
+           "billing_cycle": None, "trial_start": iso(start), "trial_end": iso(end),
+           "current_period_end": iso(end), "cancel_reason": None,
+           "created_at": iso(start), "updated_at": iso(start)}
+    await db.subscriptions.insert_one(dict(sub))
+    await _track(user_id, "trial_started", {})
+    return sub
+
+
+def _period_start(sub: dict) -> str:
+    if sub.get("status") == "trialing" and sub.get("trial_start"):
+        return sub["trial_start"]
+    now = now_utc()
+    return iso(now.replace(day=1, hour=0, minute=0, second=0, microsecond=0))
+
+
+async def _usage_counts(user_id: str, sub: dict) -> dict:
+    since = _period_start(sub)
+    assets = await db.projects.count_documents({"user_id": user_id, "type": "project", "created_at": {"$gte": since}})
+    campaigns = await db.projects.count_documents({"user_id": user_id, "type": "campaign", "created_at": {"$gte": since}})
+    images = await db.ai_usage.count_documents({"user_id": user_id, "gen_type": "image", "created_at": {"$gte": since}})
+    brands = await db.brand_kits.count_documents({"user_id": user_id})
+    return {"contentAssets": assets, "campaigns": campaigns, "aiImages": images, "brands": brands,
+            "hoursSaved": round((assets + campaigns * 3) * 0.5, 1)}
+
+
+async def _resolve_entitlements(user_id: str):
+    ov = await _plan_overrides()
+    sub = await _get_subscription(user_id)
+    ent = plans_mod.entitlements_for(sub, ov)
+    return sub, ent, ov
+
+
+async def _assets_used(user_id: str) -> int:
+    sub = await _get_subscription(user_id)
+    return await db.projects.count_documents({"user_id": user_id, "type": "project", "created_at": {"$gte": _period_start(sub)}})
+
+
+async def _images_used(user_id: str) -> int:
+    sub = await _get_subscription(user_id)
+    return await db.ai_usage.count_documents({"user_id": user_id, "gen_type": "image", "created_at": {"$gte": _period_start(sub)}})
+
+
+def _upgrade_error(code: str, message: str, feature: str = None, upgrade_to: str = "grow", plan: str = None):
+    return HTTPException(status_code=402, detail={
+        "code": code, "message": message, "feature": feature, "upgrade_to": upgrade_to, "plan": plan})
+
+
+async def enforce_not_locked(user_id: str):
+    sub, ent, _ = await _resolve_entitlements(user_id)
+    if ent.get("locked"):
+        raise _upgrade_error("workspace_locked",
+                             "Your workspace is safe. Choose a plan to continue creating and exporting.",
+                             upgrade_to="grow", plan=sub.get("plan"))
+    return sub, ent
+
+
+async def enforce_feature(user_id: str, feature: str, upgrade_to: str = "grow"):
+    sub, ent = await enforce_not_locked(user_id)
+    if not ent.get(feature):
+        raise _upgrade_error("feature_locked",
+                             f"This is a {plans_mod.PLANS.get(upgrade_to, {}).get('name','higher')} feature.",
+                             feature=feature, upgrade_to=upgrade_to, plan=sub.get("plan"))
+    return sub, ent
+
+
+async def enforce_limit(user_id: str, limit_key: str, current: int, upgrade_to: str = "grow"):
+    sub, ent = await enforce_not_locked(user_id)
+    cap = ent.get(limit_key)
+    if cap is not None and cap != plans_mod.UNLIMITED and current >= cap:
+        raise _upgrade_error("limit_reached",
+                             f"You've reached your plan's {limit_key} limit ({cap}).",
+                             feature=limit_key, upgrade_to=upgrade_to, plan=sub.get("plan"))
+    return sub, ent
+
+
+@api_router.get("/billing/plans")
+async def billing_plans():
+    ov = await _plan_overrides()
+    merged = plans_mod.merge_overrides(ov)
+    return {"plans": list(merged["plans"].values()), "trial": merged["trial_config"],
+            "trialEntitlements": merged["trial_entitlements"], "addons": plans_mod.ADDONS}
+
+
+@api_router.get("/billing/subscription")
+async def billing_subscription(user: User = Depends(get_current_user)):
+    sub, ent, ov = await _resolve_entitlements(user.user_id)
+    usage = await _usage_counts(user.user_id, sub)
+    return {"subscription": sub, "entitlements": ent, "usage": usage,
+            "trialDaysRemaining": plans_mod.trial_days_remaining(sub),
+            "planName": plans_mod.PLANS.get(sub.get("plan"), {}).get("name")}
+
+
+@api_router.get("/billing/usage")
+async def billing_usage(user: User = Depends(get_current_user)):
+    sub = await _get_subscription(user.user_id)
+    return await _usage_counts(user.user_id, sub)
+
+
+class SubscribeInput(BaseModel):
+    plan: str
+    cycle: str = "monthly"  # monthly | annual
+    coupon: Optional[str] = None
+
+
+@api_router.post("/billing/start-trial")
+async def start_trial(user: User = Depends(get_current_user)):
+    existing = await db.subscriptions.find_one({"user_id": user.user_id}, {"_id": 0})
+    if existing and existing.get("status") in ("trialing", "active"):
+        return {"ok": True, "subscription": existing}
+    ov = await _plan_overrides()
+    cfg = plans_mod.merge_overrides(ov)["trial_config"]
+    start = now_utc(); end = start + timedelta(days=int(cfg.get("duration_days", 7)))
+    sub = {"user_id": user.user_id, "plan": cfg.get("trial_plan", "grow"), "status": "trialing",
+           "billing_cycle": None, "trial_start": iso(start), "trial_end": iso(end),
+           "current_period_end": iso(end), "cancel_reason": None,
+           "created_at": iso(start), "updated_at": iso(start)}
+    await db.subscriptions.update_one({"user_id": user.user_id}, {"$set": sub}, upsert=True)
+    await _track(user.user_id, "trial_started", {})
+    return {"ok": True, "subscription": sub}
+
+
+@api_router.post("/billing/subscribe")
+async def billing_subscribe(payload: SubscribeInput, user: User = Depends(get_current_user)):
+    """MOCKED checkout — activates the plan without a real payment gateway (Phase 1)."""
+    if payload.plan not in plans_mod.PLANS or payload.plan == "enterprise":
+        raise HTTPException(status_code=400, detail="Invalid plan")
+    days = 365 if payload.cycle == "annual" else 30
+    now = now_utc()
+    coupon = None
+    if payload.coupon:
+        coupon = await db.coupons.find_one({"code": payload.coupon.upper(), "active": True}, {"_id": 0})
+    sub = {"user_id": user.user_id, "plan": payload.plan, "status": "active",
+           "billing_cycle": payload.cycle, "trial_start": None, "trial_end": None,
+           "current_period_end": iso(now + timedelta(days=days)), "coupon": (coupon or {}).get("code"),
+           "cancel_reason": None, "mocked": True, "updated_at": iso(now)}
+    await db.subscriptions.update_one({"user_id": user.user_id}, {"$set": sub}, upsert=True)
+    await db.invoices.insert_one({"id": f"inv_{uuid.uuid4().hex[:10]}", "user_id": user.user_id,
+                                  "plan": payload.plan, "cycle": payload.cycle, "mocked": True,
+                                  "created_at": iso(now)})
+    await _track(user.user_id, "trial_converted", {"plan": payload.plan, "cycle": payload.cycle})
+    return {"ok": True, "subscription": sub, "mocked": True}
+
+
+class CancelInput(BaseModel):
+    reason: Optional[str] = None
+    pause: bool = False
+
+
+@api_router.post("/billing/cancel")
+async def billing_cancel(payload: CancelInput, user: User = Depends(get_current_user)):
+    status = "paused" if payload.pause else "canceled"
+    await db.subscriptions.update_one({"user_id": user.user_id},
+                                      {"$set": {"status": status, "cancel_reason": payload.reason,
+                                                "updated_at": iso(now_utc())}})
+    await _track(user.user_id, "subscription_" + status, {"reason": payload.reason})
+    return {"ok": True, "status": status}
+
+
+# ---- Admin pricing control ----
+@api_router.get("/admin/plans")
+async def admin_get_plans(admin: User = Depends(require_admin)):
+    ov = await _plan_overrides()
+    merged = plans_mod.merge_overrides(ov)
+    return {"plans": merged["plans"], "trial_config": merged["trial_config"],
+            "trial_entitlements": merged["trial_entitlements"], "overrides": ov}
+
+
+@api_router.put("/admin/plans")
+async def admin_put_plans(payload: dict, admin: User = Depends(require_admin)):
+    await db.plan_config.update_one({"key": "overrides"},
+                                    {"$set": {"key": "overrides", "data": payload, "updated_at": iso(now_utc())}},
+                                    upsert=True)
+    return {"ok": True}
+
+
+class CouponInput(BaseModel):
+    code: str
+    percent_off: Optional[int] = None
+    amount_off: Optional[int] = None
+    duration: str = "once"
+    plan_eligibility: List[str] = []
+    max_redemptions: Optional[int] = None
+    new_customers_only: bool = False
+    expires_at: Optional[str] = None
+    active: bool = True
+
+
+@api_router.get("/admin/coupons")
+async def admin_list_coupons(admin: User = Depends(require_admin)):
+    return await db.coupons.find({}, {"_id": 0}).to_list(200)
+
+
+@api_router.post("/admin/coupons")
+async def admin_create_coupon(payload: CouponInput, admin: User = Depends(require_admin)):
+    doc = {"id": f"cpn_{uuid.uuid4().hex[:8]}", **payload.model_dump(), "code": payload.code.upper(),
+           "redemptions": 0, "created_at": iso(now_utc())}
+    await db.coupons.update_one({"code": doc["code"]}, {"$set": doc}, upsert=True)
+    return doc
 
 
 @api_router.get("/")
