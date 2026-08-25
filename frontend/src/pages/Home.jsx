@@ -79,14 +79,14 @@ export default function Home() {
       <section className="relative pt-36 pb-24 overflow-hidden">
         <div className="ceq-grid-bg absolute inset-0 opacity-40" />
         <div className="relative max-w-7xl mx-auto px-6 grid lg:grid-cols-2 gap-16 items-center">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-600 shadow-sm">
+          <div className="rounded-3xl bg-[#1B1E28] p-8 sm:p-10 shadow-2xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white shadow-sm">
               <span className="h-2 w-2 rounded-full bg-[#F2AE4A]" /> Agentic AI Content & Creative Studio
             </div>
-            <h1 className="mt-6 font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.05] text-slate-900">
+            <h1 className="mt-6 font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.05] text-white">
               One Brief. One AI Creative Team. <span className="ceq-gradient-text">Every Platform.</span>
             </h1>
-            <p className="mt-6 text-lg text-slate-600 leading-relaxed max-w-xl">
+            <p className="mt-6 text-lg text-slate-300 leading-relaxed max-w-xl">
               Turn a single idea into publish-ready posts, carousels, images and full campaigns — with strategy, copy, design and brand built in.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-4">
@@ -97,7 +97,7 @@ export default function Home() {
                 See what you create
               </a>
             </div>
-            <p className="mt-6 text-sm text-slate-400">From idea to publish-ready social content in under 10 minutes.</p>
+            <p className="mt-6 text-base text-slate-400">From idea to publish-ready social content in under 10 minutes.</p>
           </div>
           <motion.div {...fade} className="ceq-float">
             <div className="relative rounded-3xl ceq-glass p-3 shadow-2xl">
