@@ -1,0 +1,50 @@
+{
+  "summary": "Iteration 5 validated: /api/design/meta (8 fonts / 5 sizePresets / 6 industryRecommendations) shape + auth-required, POST /api/templates/{id}/expand-campaign job runs end-to-end (~40s) producing a type=campaign project, template_to_content emits content.design defaults in the resulting project, v4 vivid multi-stop gradients ARE distinct across all 20 industries, and full regression on auth/projects/brands/templates/admin passes. Frontend E2E via Playwright: landing hero image renders, sidebar active nav uses gradient highlight and admin item is visible, Library card click → /templates/:slug, all 4 Detail action buttons present + document.title set for SEO, Use Template opens Project, Designer Mode reveals DesignPanel with ALL 11 data-testids, font-family change reflects live in slide (fontFamily=\"Playfair Display\"), size preset switches update the recommendation hint, headshot toggle renders slide-headshot-0, and every change (font/size/headshot/ratio) PERSISTS after Save + reload (PUT /api/projects/{id} content.design). Backend 10/11 pytest pass in 26s. One real bug found (see below).",
+  "feature_verdicts": [
+    "GET /api/design/meta — 401 without auth, 200 with. Returns exactly 8 fonts (incl. Outfit, Inter, Playfair Display), 5 sizePresets each with id/label/ratio/platforms/rec, 6 industryRecommendations w/ platform+size+hint — PASS.",
+    "POST /api/templates/{id}/expand-campaign — returns {job_id,status:queued}; polling /api/jobs/{id} reaches completed with result.project_id; GET /api/projects/{id} confirms type=campaign — PASS (~40s in this env).",
+    "Templates v4 gradients — total=400 published; all preview[0].bg are multi-stop CSS gradients with >=2 hex stops; DISTINCT across 20 industries — PASS.",
+    "Templates v4 within-industry seed rotation — FAIL. All 20 templates in every industry share an identical page[0].bg. See bug details below.",
+    "POST /api/templates/{id}/use → project content.design populated w/ fontFamily/headlineSize/bodySize — PASS.",
+    "FRONTEND landing hero — image renders (emergent CDN url); no layout shift; gradient CTA + secondary button present — PASS.",
+    "FRONTEND sidebar active nav — gradient class bg-gradient-to-r from-[#1D63FF] to-[#6A48FF] applied to active link; Admin nav visible for @createeq.test admin — PASS.",
+    "FRONTEND Template Detail /templates/:slug — SEO document.title set to '{name} — {industry} Template | CreateEQ'; brand picker chip container renders ONLY when brands exist (correct empty-state); detail-page-use / detail-page-campaign / detail-page-brand / detail-page-similar all present and wired — PASS.",
+    "FRONTEND Designer Mode DesignPanel — all 11 testids present (design-panel, design-font, design-headline-size, design-body-size, design-size, design-logo-toggle, design-logo-name, design-logo-pos, design-logo-url, design-headshot-toggle, design-headshot-pos, design-headshot-url) plus size-recommendation hint; font change flows to slide computed fontFamily; ratio change updates recommendation copy; showHeadshot renders [data-testid=slide-headshot-0]; PUT /api/projects/{id} persists design + design.ratio after Save (verified via reload) — PASS.",
+    "Regression — /api/auth/me, /api/projects, /api/brands, /api/templates/meta/filters, /api/admin/templates all 200 — PASS."
+  ],
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "GET /api/templates (page[0].bg / master_design_pass v4)",
+        "issue": "Within-industry seed rotation not applied. Every one of the 20 templates in EACH of the 20 industries shares the same page[0].bg gradient — e.g. Banking & FinTech BF-001..BF-020 all return 'linear-gradient(135deg, #1A3CAB 0%, #2962FF 55%, #00D4FF 100%)'. Review request explicitly asked for 'seed-rotated recipes' so cards in a single industry look varied. Cross-industry variation IS present.",
+        "priority": "MEDIUM"
+      }
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration5.py",
+    "/app/test_reports/pytest/iteration5.xml"
+  ],
+  "action_items": [
+    "Fix v4 seed rotation: templateeq.theme_for(industry, seed=templateId) computes idx = sum(ord(c) for c in seed) % 3 correctly, and build_master_pages_v2 uses grads[i % len(grads)] which for page[0] always picks grads[0] — so DIFFERENT recipe indexes should yield DIFFERENT grads[0]. But DB shows every BF-* template sharing the same bg, which means either (a) the migration ran with an older code path that didn't pass templateId as the seed, OR (b) recipes[0][0] is always the returned first gradient regardless of idx. RCA: check what code was live when master_design_pass_v4 executed (marker exists at 2026-08-25T09:27). Since the version marker prevents re-run, bump PAGES_VERSION to 5 (or delete app_meta.master_design_pass_v4) so the migration re-runs with current theme_for(seed=templateId) and rotates recipes per templateId."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 1211 lines — still >>700-line threshold from iteration 4. Recommend splitting /api/jobs, /api/design, /api/templates, /api/admin/templates into APIRouter modules.",
+    "DesignPanel binds logo text to design.brandName but the review testid guidance calls it 'design-logo-name' → naming drift ('brandName' vs generic 'logo text'). Cosmetic — consider unifying to design.logoText for clarity.",
+    "GET /api/design/meta is not cached client-side; DesignPanel refetches on every mount. Consider memoising or fetching once at app root — negligible perf impact today.",
+    "TemplateDetail.jsx `use` handler uses navigate(`/projects/${r.data.id}`) — response also has `project_id`; harmless because backend returns both, but be consistent across templates use/apply-brand/expand-campaign.",
+    "_migrate_master_design_pass uses one-way marker (app_meta.master_design_pass_v{N}) which prevented re-running the fixed v4 recipe rotation. Recommend either version-bump on any theme-recipe change or a `force=true` admin route to rerun the pass."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration5.py (new — 11 tests: DesignMeta auth+shape, TemplatesV4 gradients+design defaults+use flow, ExpandCampaign job completion, 5 regression endpoints)"
+  ],
+  "success_rate": {"backend": "91% (10/11)", "frontend": "100% (all Designer Mode + Detail + Landing + Sidebar E2E verified)"},
+  "test_credentials": "Admin session created: session_token=test_sess_fe_iter5_1787650724403 (user_id=test-fe-iter5-1787650724403, email qa+feiter51787650724403@createeq.test, is_admin=true). Pytest fixtures still create ephemeral users/session per session. All in db 'test_database' with 7-day expiry.",
+  "seed_data_creation": "1 admin FE session (test-fe-iter5-1787650724403). Pytest ephemeral users. Two projects created via Use Template + expand-campaign job during tests and cleaned up in fixtures except the FE-created one at proj_a44039718a (safe to delete). No brand kits seeded — brand picker empty-state verified correctly.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "1) Brand-kits endpoint is /api/brands (NOT /api/brand-kits). 2) Design meta shape: fonts=8, sizePresets=5, industryRecommendations>=6. 3) v4 within-industry gradient rotation is broken due to sticky migration marker — after main agent fixes, either bump PAGES_VERSION to 5 or delete db.app_meta {key:'master_design_pass_v4'} to force re-run. 4) Designer Mode ratio override lives in content.design.ratio; SlideCard consumes content.design incl. showLogo/showHeadshot. 5) Expand-campaign job polls ~40s and creates a project with type=campaign that renders in ProjectView's Campaign branch (assets grid). 6) DesignPanel logo text uses design.brandName field (not design.logoText).",
+  "rca of the issue": "Bug: within-industry template cards share identical page[0].bg. RCA: The master_design_pass_v4 migration marker in db.app_meta was persisted the first time the migration ran (marker exists dated 2026-08-25T09:27). The current theme_for() correctly seeds recipe index by templateId (idx = sum(ord(c) for c in seed) % 3 → BF-001=2, BF-002=0, BF-003=1, so grads[0] should differ), and build_master_pages_v2 assigns page[0].bg = grads[0]. But db.templates.pagesVersion is uniformly 4 and every BF-* first bg equals recipe 0's [0], suggesting the migration executed either before templateId was passed as seed OR before recipes list was rotated. Because _migrate_master_design_pass short-circuits on marker existence (line 699), the fixed code can no longer re-run. Reproduce: mongosh --eval \"db.templates.aggregate([{$group:{_id:'$industry', bgs:{$addToSet:{$arrayElemAt:['$pages.bg',0]}}}}]).forEach(printjson)\" — every industry array has exactly 1 bg. Mitigation: (a) delete the marker doc and restart backend, or (b) bump templateeq.PAGES_VERSION to 5. Preferred (b) so it's version-controlled and idempotent going forward. Also consider persisting the seed used, so future rotations are deterministic."
+}

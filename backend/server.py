@@ -714,7 +714,7 @@ async def _migrate_master_design_pass():
             {"id": doc["id"]},
             {"$set": {"pages": pages, "pagesVersion": templateeq.PAGES_VERSION,
                       "coverImage": pages[0].get("bg"),
-                      "accent": templateeq.theme_for(base.get("industry", ""))["accent"],
+                      "accent": templateeq.theme_for(base.get("industry", ""), base.get("templateId", ""))["accent"],
                       "lifecycleStatus": templateeq.STATUS_PUBLISHED, "qaApproved": True}})
         upgraded += 1
     await db.app_meta.insert_one({"key": marker_key, "at": iso(now_utc()), "upgraded": upgraded})
@@ -1136,6 +1136,44 @@ async def import_brand_from_url(payload: BrandImportInput, user: User = Depends(
         raise HTTPException(status_code=400, detail=f"Could not analyze that site: {e}")
     await _track(user.user_id, "brand_import", {"url": url})
     return {"suggested": suggested}
+
+
+@api_router.post("/templates/{id_or_slug}/expand-campaign")
+async def expand_campaign(id_or_slug: str, payload: TemplateActionInput, user: User = Depends(get_current_user)):
+    t = await _get_published_template(id_or_slug, user)
+    brief = f"{t.get('name')}. {t.get('useCase')}. Industry: {t.get('industry')} / {t.get('subindustry')}. Hook: {t.get('hookPattern')}. CTA: {t.get('defaultCTA')}."
+    platforms = t.get("platforms") or ["LinkedIn", "Instagram", "X"]
+    job = {"id": f"job_{uuid.uuid4().hex[:12]}", "user_id": user.user_id, "kind": "campaign-generate",
+           "payload": {"brief": brief, "goal": t.get("campaignGoal", "Awareness"), "platforms": platforms,
+                       "brand_id": payload.brand_id, "asset_types": [], "template": t.get("style")},
+           "status": "queued", "progress": 0, "stage": "Queued", "result": None, "error": None,
+           "retry_count": 0, "created_at": iso(now_utc()), "updated_at": iso(now_utc())}
+    await db.generation_jobs.insert_one(job)
+    asyncio.create_task(_run_generation_job(job["id"]))
+    await _track(user.user_id, "campaign_from_template", {"templateId": t["templateId"]})
+    return {"job_id": job["id"], "status": "queued"}
+
+
+@api_router.get("/design/meta")
+async def design_meta(user: User = Depends(get_current_user)):
+    return {
+        "fonts": templateeq.FONT_FAMILIES,
+        "sizePresets": [
+            {"id": "1080x1350", "label": "Portrait 4:5", "ratio": "4/5", "platforms": ["Instagram", "Facebook", "LinkedIn"], "rec": "Best for feed reach — takes the most screen space on mobile."},
+            {"id": "1080x1080", "label": "Square 1:1", "ratio": "1/1", "platforms": ["Instagram", "Facebook", "LinkedIn"], "rec": "Safe all-rounder for carousels and grids."},
+            {"id": "1080x1920", "label": "Story/Reel 9:16", "ratio": "9/16", "platforms": ["Instagram", "TikTok", "Facebook"], "rec": "Full-screen stories & reels — highest completion rates."},
+            {"id": "1200x628", "label": "Landscape 1.91:1", "ratio": "1.91/1", "platforms": ["X", "Facebook", "LinkedIn"], "rec": "Great for link posts and X image cards."},
+            {"id": "1000x1500", "label": "Pin 2:3", "ratio": "2/3", "platforms": ["Pinterest"], "rec": "Tall pins get more saves on Pinterest."},
+        ],
+        "industryRecommendations": {
+            "Banking & FinTech": {"platform": "LinkedIn", "size": "1080x1350", "hint": "Carousels with data + a clear CTA drive the strongest B2B engagement."},
+            "Fashion & Luxury": {"platform": "Instagram", "size": "1080x1350", "hint": "Editorial 4:5 imagery outperforms — lead with the visual, minimal text."},
+            "SaaS & AI": {"platform": "LinkedIn", "size": "1080x1350", "hint": "Educational 'how it works' carousels win saves and shares."},
+            "E-commerce & Retail": {"platform": "Instagram", "size": "1080x1920", "hint": "Reels/Stories 9:16 convert best for product drops."},
+            "Real Estate": {"platform": "Instagram", "size": "1080x1350", "hint": "Property carousels 4:5 with location + price hook get more DMs."},
+            "Recruitment & HR": {"platform": "LinkedIn", "size": "1080x1080", "hint": "'We're hiring' square posts with team faces boost applies."},
+        },
+    }
 
 
 @api_router.get("/")

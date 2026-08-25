@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, ArrowRight, Palette, Wand2, Heart } from "lucide-react";
+import { ArrowLeft, Loader2, ArrowRight, Palette, Wand2, Heart, Megaphone } from "lucide-react";
 import api from "@/lib/api";
 import CarouselViewer from "@/components/CarouselViewer";
 import { platformById } from "@/lib/constants";
@@ -19,6 +19,7 @@ export default function TemplateDetail() {
   const [loading, setLoading] = useState(true);
   const [brands, setBrands] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [brandId, setBrandId] = useState(null);
   const job = useJob();
 
   useEffect(() => {
@@ -43,15 +44,25 @@ export default function TemplateDetail() {
   };
   const applyBrand = async () => {
     if (!brands.length) { toast.error("Create a Brand Kit first"); return navigate("/brand-kits"); }
+    if (!brandId) return toast.error("Choose a brand kit");
     setBusy(true);
-    try { const r = await api.post(`/templates/${t.id}/apply-brand`, { brand_id: brands[0].id }); toast.success(`Applied ${brands[0].name}`); navigate(`/projects/${r.data.id}`); }
+    try { const r = await api.post(`/templates/${t.id}/apply-brand`, { brand_id: brandId }); toast.success("Brand applied"); navigate(`/projects/${r.data.id}`); }
     catch (e) { toast.error("Failed"); setBusy(false); }
   };
   const similar = () => {
-    job.start("generate-similar", { template_id: t.id }, {
+    job.start("generate-similar", { template_id: t.id, brand_id: brandId }, {
       onDone: () => { toast.success("Variants created"); navigate("/projects"); },
       onError: (e) => toast.error(e || "Failed"),
     });
+  };
+  const expandCampaign = async () => {
+    try {
+      const r = await api.post(`/templates/${t.id}/expand-campaign`, { brand_id: brandId });
+      job.attach(r.data.job_id, {
+        onDone: (res) => { toast.success("Campaign ready!"); navigate(`/projects/${res.project_id}`); },
+        onError: (e) => toast.error(e || "Failed"),
+      });
+    } catch (e) { toast.error("Failed to start"); }
   };
 
   if (job.status === "queued" || job.status === "running") {
@@ -59,8 +70,8 @@ export default function TemplateDetail() {
       <div className="min-h-[70vh] flex items-center justify-center px-6 text-center">
         <div className="w-full max-w-sm">
           <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl" style={{ background: "var(--ceq-grad-cta)" }}><Wand2 className="h-7 w-7 text-white" /></div>
-          <h2 className="mt-6 font-display text-2xl font-bold text-[#0B1657]">Generating variants</h2>
-          <p className="mt-1 text-sm text-[#6E7492]">{job.stage}</p>
+          <h2 className="mt-6 font-display text-2xl font-bold text-[#0B1657]">Your AI creative team is working</h2>
+          <p className="mt-1 text-sm text-[#6E7492]">{job.stage || "This runs in the background."}</p>
           <div className="mt-5 h-2 rounded-full bg-[#E6EAFF] overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${job.progress}%`, background: "var(--ceq-grad-cta)" }} /></div>
         </div>
       </div>
@@ -88,7 +99,18 @@ export default function TemplateDetail() {
             <Meta label="Recommended CTA" value={t.defaultCTA} />
           </div>
           <div className="mt-6 space-y-2">
+            {brands.length > 0 && (
+              <div className="flex flex-wrap gap-2 pb-1" data-testid="detail-brand-picker">
+                <button onClick={() => setBrandId(null)} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${brandId === null ? "border-[#2962FF] bg-[#2962FF]/6 text-[#2962FF]" : "border-[#B7C2FF] text-[#6E7492]"}`}>No brand</button>
+                {brands.map((b) => (
+                  <button key={b.id} data-testid={`detail-brand-${b.id}`} onClick={() => setBrandId(b.id)} className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${brandId === b.id ? "border-[#2962FF] bg-[#2962FF]/6 text-[#2962FF]" : "border-[#B7C2FF] text-[#6E7492]"}`}>
+                    <span className="h-3 w-3 rounded-full" style={{ background: b.primary_color }} /> {b.name}
+                  </button>
+                ))}
+              </div>
+            )}
             <button data-testid="detail-page-use" disabled={busy} onClick={use} className="w-full inline-flex items-center justify-center gap-2 cta-primary px-5 py-3 text-sm font-semibold disabled:opacity-60">Use Template <ArrowRight className="h-4 w-4" /></button>
+            <button data-testid="detail-page-campaign" onClick={expandCampaign} className="w-full inline-flex items-center justify-center gap-2 rounded-[14px] bg-[#0B1657] px-5 py-3 text-sm font-semibold text-white hover:bg-[#16245C]"><Megaphone className="h-4 w-4" /> Expand into full Campaign</button>
             <div className="grid grid-cols-2 gap-2">
               <button data-testid="detail-page-brand" disabled={busy} onClick={applyBrand} className="cta-secondary px-4 py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-2"><Palette className="h-4 w-4" /> Apply Brand</button>
               <button data-testid="detail-page-similar" onClick={similar} className="rounded-[14px] border border-[#B7C2FF] px-4 py-2.5 text-sm font-semibold text-[#6A48FF] hover:bg-[#F7F8FF] inline-flex items-center justify-center gap-2"><Wand2 className="h-4 w-4" /> Generate Similar</button>

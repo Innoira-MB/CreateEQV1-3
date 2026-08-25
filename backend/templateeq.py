@@ -114,7 +114,8 @@ def template_to_content(tpl: dict, pages: list | None = None) -> dict:
         "campaignObjective": tpl.get("campaignGoal"),
         "audience": tpl.get("useCase"),
         "platform": platform,
-        "accent": theme_for(tpl.get("industry", ""))["accent"],
+        "accent": theme_for(tpl.get("industry", ""), tpl.get("templateId", ""))["accent"],
+        "design": dict(DEFAULT_DESIGN),
         "visualDirection": tpl.get("imageDirection"),
         "templateId": tpl.get("templateId"),
         "style": tpl.get("style"),
@@ -136,20 +137,30 @@ VARIATION_STYLES = {
 }
 
 
-PAGES_VERSION = 3
+PAGES_VERSION = 5
 
-# Industry accent colors (Innoira-family, industry-differentiated)
+# Industry accent colors (vivid, industry-authentic — not limited to Innoira blues)
 INDUSTRY_ACCENT = {
-    "Banking & FinTech": "#2962FF", "Real Estate": "#0E7C7B", "Healthcare": "#1FA2A6",
-    "SaaS & AI": "#6A48FF", "E-commerce & Retail": "#E4573D", "Hospitality & Hotels": "#B98A2E",
-    "Restaurants & F&B": "#D2691E", "Travel & Tourism": "#0E8BD6", "Education & EdTech": "#3B5BDB",
-    "Fashion & Luxury": "#8E3B7A", "Beauty & Wellness": "#C05B8E", "Automotive": "#1F2A44",
-    "Professional Services": "#334E86", "Recruitment & HR": "#4E59FF", "Construction & Interiors": "#B7791F",
-    "Insurance": "#1E5F9E", "Telecom": "#5A2EC0", "Logistics & Supply Chain": "#0F766E",
-    "Events & Entertainment": "#7A3FF2", "Personal Branding & Creators": "#E0679B",
+    "Banking & FinTech": "#2962FF", "Real Estate": "#0E7C7B", "Healthcare": "#12B3A6",
+    "SaaS & AI": "#6A48FF", "E-commerce & Retail": "#F4511E", "Hospitality & Hotels": "#C79A2E",
+    "Restaurants & F&B": "#E8590C", "Travel & Tourism": "#0EA5E9", "Education & EdTech": "#3B5BDB",
+    "Fashion & Luxury": "#B4267A", "Beauty & Wellness": "#EC4899", "Automotive": "#0B3D91",
+    "Professional Services": "#334E86", "Recruitment & HR": "#4E59FF", "Construction & Interiors": "#D97706",
+    "Insurance": "#1E6FB8", "Telecom": "#7C3AED", "Logistics & Supply Chain": "#0F766E",
+    "Events & Entertainment": "#9333EA", "Personal Branding & Creators": "#F0568F",
+}
+# Secondary hue per industry for richer two-tone gradients
+INDUSTRY_ACCENT2 = {
+    "Banking & FinTech": "#00D4FF", "Real Estate": "#8BD450", "Healthcare": "#5EE6C4",
+    "SaaS & AI": "#22D3EE", "E-commerce & Retail": "#FFB020", "Hospitality & Hotels": "#F2AE4A",
+    "Restaurants & F&B": "#FFC53D", "Travel & Tourism": "#38E0C0", "Education & EdTech": "#7C9CFF",
+    "Fashion & Luxury": "#FF7AC6", "Beauty & Wellness": "#FBCFE8", "Automotive": "#3B82F6",
+    "Professional Services": "#6DA8FF", "Recruitment & HR": "#22D3EE", "Construction & Interiors": "#FCD34D",
+    "Insurance": "#5EC8FF", "Telecom": "#C084FC", "Logistics & Supply Chain": "#5EEAD4",
+    "Events & Entertainment": "#F0ABFC", "Personal Branding & Creators": "#FFC1DE",
 }
 _NAVY = "#0B1657"
-_NAVY2 = "#16245C"
+_INK = "#0A0E27"
 
 
 def _mix(hex_a: str, hex_b: str, t: float) -> str:
@@ -159,16 +170,37 @@ def _mix(hex_a: str, hex_b: str, t: float) -> str:
     return "#%02X%02X%02X" % tuple(c)
 
 
-def theme_for(industry: str) -> dict:
+def theme_for(industry: str, seed: str = "") -> dict:
     accent = INDUSTRY_ACCENT.get(industry, "#2962FF")
-    dark = _mix(accent, "#000000", 0.35)
-    gradients = [
-        f"linear-gradient(140deg, {_NAVY} 0%, {accent} 100%)",
-        f"linear-gradient(140deg, {accent} 0%, {dark} 100%)",
-        f"linear-gradient(140deg, {_NAVY2} 0%, {accent} 100%)",
-        f"linear-gradient(140deg, {dark} 0%, {_NAVY} 100%)",
+    accent2 = INDUSTRY_ACCENT2.get(industry, "#22D3EE")
+    dark = _mix(accent, _INK, 0.45)
+    deep = _mix(accent, _NAVY, 0.5)
+    # Distinctive gradient recipes; rotate by seed so cards look varied, not identical
+    recipes = [
+        [f"linear-gradient(135deg, {deep} 0%, {accent} 55%, {accent2} 100%)",
+         f"linear-gradient(135deg, {dark} 0%, {accent} 100%)",
+         f"linear-gradient(135deg, {accent} 0%, {accent2} 100%)",
+         f"linear-gradient(160deg, {_NAVY} 0%, {accent} 100%)"],
+        [f"linear-gradient(160deg, {_INK} 0%, {accent} 70%, {accent2} 100%)",
+         f"linear-gradient(135deg, {accent} 0%, {deep} 100%)",
+         f"radial-gradient(120% 120% at 20% 0%, {accent2} 0%, {accent} 45%, {dark} 100%)",
+         f"linear-gradient(135deg, {dark} 0%, {accent2} 120%)"],
+        [f"linear-gradient(120deg, {accent} 0%, {deep} 60%, {_INK} 100%)",
+         f"linear-gradient(135deg, {accent2} 0%, {accent} 100%)",
+         f"linear-gradient(200deg, {_NAVY} 0%, {accent} 100%)",
+         f"radial-gradient(120% 120% at 80% 10%, {accent} 0%, {dark} 100%)"],
     ]
-    return {"accent": accent, "gradients": gradients}
+    idx = (sum(ord(c) for c in (seed or industry)) % len(recipes))
+    return {"accent": accent, "accent2": accent2, "gradients": recipes[idx]}
+
+
+DEFAULT_DESIGN = {
+    "fontFamily": "Outfit", "headlineSize": 30, "bodySize": 15,
+    "showLogo": True, "logoPlacement": "bottom-right", "logoUrl": "",
+    "showHeadshot": False, "headshotPlacement": "bottom-left", "headshotUrl": "",
+}
+
+FONT_FAMILIES = ["Outfit", "Inter", "Poppins", "Montserrat", "Playfair Display", "Lora", "Space Grotesk", "DM Sans"]
 
 
 def _supporting_points(tpl: dict) -> list:
@@ -187,7 +219,7 @@ def build_master_pages_v2(tpl: dict) -> list:
     base = build_master_pages(tpl)
     style = (tpl.get("style") or "").lower()
     points = _supporting_points(tpl)
-    theme = theme_for(tpl.get("industry", ""))
+    theme = theme_for(tpl.get("industry", ""), tpl.get("templateId", ""))
     grads = theme["gradients"]
     layout_cycle = ["cover", "statement", "list", "quote", "stat", "split", "cta"]
     for i, p in enumerate(base):

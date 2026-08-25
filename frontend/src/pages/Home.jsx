@@ -85,8 +85,12 @@ export default function Home() {
             <p className="mt-5 text-sm text-slate-400">From idea to publish-ready social content in under 10 minutes.</p>
           </div>
           <motion.div {...fade} className="ceq-float">
-            <div className="rounded-3xl border border-slate-200 bg-white/70 backdrop-blur p-8 shadow-xl">
-              <CarouselViewer slides={DEMO_SLIDES} ratio="4/5" />
+            <div className="relative rounded-3xl ceq-glass p-3 shadow-2xl">
+              <img src="https://static.prod-images.emergentagent.com/jobs/407a2376-b64b-4d39-b757-a1f317563405/images/6394ea8bf3e9db229810431874909477152a61e874a46909c5f05aba1b1288b1.jpeg" alt="One brief transforming into a complete multi-platform social campaign" className="w-full rounded-2xl object-cover" />
+              <div className="absolute -bottom-4 -left-4 rounded-2xl bg-[#0B1657] px-4 py-3 shadow-xl">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F2AE4A]">One brief</p>
+                <p className="text-sm font-semibold text-white">Every platform</p>
+              </div>
             </div>
           </motion.div>
         </div>

@@ -37,5 +37,10 @@ export function useJob() {
     poll(state.jobId, onDone, onError);
   }, [state.jobId, poll]);
 
-  return { ...state, start, retry };
+  const attach = useCallback((jobId, { onDone, onError } = {}) => {
+    setState({ status: "running", progress: 0, stage: "Starting", result: null, error: null, jobId });
+    poll(jobId, onDone, onError);
+  }, [poll]);
+
+  return { ...state, start, retry, attach };
 }

@@ -15,6 +15,62 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
 
+function DesignPanel({ design, ratio, onChange }) {
+  const [meta, setMeta] = useState({ fonts: [], sizePresets: [] });
+  useEffect(() => { api.get("/design/meta").then((r) => setMeta(r.data)).catch(() => {}); }, []);
+  const preset = meta.sizePresets.find((s) => s.ratio === ratio);
+  const inp = "rounded-lg border border-[#B7C2FF] px-2 py-1.5 text-sm outline-none focus:border-[#2962FF] bg-white";
+  return (
+    <div className="rounded-2xl border border-[#B7C2FF] bg-[#F7F8FF] p-4 space-y-4" data-testid="design-panel">
+      <p className="text-xs font-semibold uppercase tracking-wide text-[#6A48FF]">Global design · applies to all slides</p>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <label className="text-xs text-[#6E7492]">Font family
+          <select data-testid="design-font" value={design.fontFamily || "Outfit"} onChange={(e) => onChange({ fontFamily: e.target.value })} className={`mt-1 w-full ${inp}`} style={{ fontFamily: `'${design.fontFamily || "Outfit"}'` }}>
+            {meta.fonts.map((f) => <option key={f} value={f} style={{ fontFamily: `'${f}'` }}>{f}</option>)}
+          </select>
+        </label>
+        <label className="text-xs text-[#6E7492]">Headline size · {design.headlineSize || 30}px
+          <input data-testid="design-headline-size" type="range" min={20} max={44} value={design.headlineSize || 30} onChange={(e) => onChange({ headlineSize: Number(e.target.value) })} className="mt-2 w-full accent-[#2962FF]" />
+        </label>
+        <label className="text-xs text-[#6E7492]">Body size · {design.bodySize || 15}px
+          <input data-testid="design-body-size" type="range" min={11} max={22} value={design.bodySize || 15} onChange={(e) => onChange({ bodySize: Number(e.target.value) })} className="mt-2 w-full accent-[#2962FF]" />
+        </label>
+        <label className="text-xs text-[#6E7492]">Size / platform
+          <select data-testid="design-size" value={ratio} onChange={(e) => onChange({ ratio: e.target.value })} className={`mt-1 w-full ${inp}`}>
+            {meta.sizePresets.map((s) => <option key={s.id} value={s.ratio}>{s.label}</option>)}
+          </select>
+        </label>
+      </div>
+      {preset && <p className="text-[11px] text-[#2962FF]" data-testid="size-recommendation">💡 {preset.rec} · Best on {preset.platforms.join(", ")}</p>}
+      <div className="grid sm:grid-cols-2 gap-4 pt-1 border-t border-[#B7C2FF]/40">
+        <div>
+          <label className="flex items-center gap-2 text-sm font-medium text-[#0B1657]">
+            <input data-testid="design-logo-toggle" type="checkbox" checked={design.showLogo !== false} onChange={(e) => onChange({ showLogo: e.target.checked })} className="accent-[#2962FF]" /> Show logo
+          </label>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <input data-testid="design-logo-name" value={design.brandName || ""} onChange={(e) => onChange({ brandName: e.target.value })} placeholder="Logo text" className={inp} />
+            <select data-testid="design-logo-pos" value={design.logoPlacement || "bottom-right"} onChange={(e) => onChange({ logoPlacement: e.target.value })} className={inp}>
+              {["top-left", "top-right", "bottom-left", "bottom-right"].map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+            <input data-testid="design-logo-url" value={design.logoUrl || ""} onChange={(e) => onChange({ logoUrl: e.target.value })} placeholder="Logo image URL (optional)" className={`col-span-2 ${inp}`} />
+          </div>
+        </div>
+        <div>
+          <label className="flex items-center gap-2 text-sm font-medium text-[#0B1657]">
+            <input data-testid="design-headshot-toggle" type="checkbox" checked={!!design.showHeadshot} onChange={(e) => onChange({ showHeadshot: e.target.checked })} className="accent-[#2962FF]" /> Show headshot
+          </label>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <select data-testid="design-headshot-pos" value={design.headshotPlacement || "bottom-left"} onChange={(e) => onChange({ headshotPlacement: e.target.value })} className={inp}>
+              {["top-left", "bottom-left"].map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+            <input data-testid="design-headshot-url" value={design.headshotUrl || ""} onChange={(e) => onChange({ headshotUrl: e.target.value })} placeholder="Headshot image URL" className={`col-span-2 ${inp}`} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ScoreRing({ score }) {
   const s = score || 0;
   const color = s >= 80 ? "#22C55E" : s >= 60 ? "#2962FF" : "#F59E0B";
@@ -71,7 +127,7 @@ function CopyPanel({ content }) {
   );
 }
 
-function DesignerSlide({ slide, index, platform, brandId, projectId, onChange }) {
+function DesignerSlide({ slide, index, platform, brandId, projectId, design = {}, ratio = "4/5", onChange }) {
   const [local, setLocal] = useState(slide);
   const [busy, setBusy] = useState(false);
   const [imgBusy, setImgBusy] = useState(false);
@@ -114,7 +170,7 @@ function DesignerSlide({ slide, index, platform, brandId, projectId, onChange })
 
   return (
     <div className="grid sm:grid-cols-2 gap-5 rounded-2xl border border-slate-200 bg-white p-5">
-      <SlideCard slide={local} index={index} compact ratio="4/5" />
+      <SlideCard slide={local} index={index} compact ratio={ratio} design={design} />
       <div className="space-y-3">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Slide {index + 1} · {local.layoutType || local.purpose}</p>
         <div>
@@ -164,6 +220,12 @@ export default function ProjectView() {
   const isCampaign = project.type === "campaign";
   const content = project.content || {};
   const plat = platformById(project.platform);
+  const design = content.design || {};
+  const ratioOverride = design.ratio || plat.ratio;
+
+  const updateDesign = (patch) => {
+    setProject((p) => ({ ...p, content: { ...p.content, design: { ...(p.content.design || {}), ...patch } } }));
+  };
 
   const updateSlide = (idx, updated) => {
     const slides = [...(content.slides || [])];
@@ -331,13 +393,14 @@ export default function ProjectView() {
             {designer ? (
               <div className="space-y-5">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#6A48FF]"><Palette className="h-4 w-4" /> Designer Mode — edit every slide</div>
+                <DesignPanel design={design} ratio={ratioOverride} onChange={updateDesign} />
                 {(content.slides || []).map((s, i) => (
-                  <DesignerSlide key={s.id || i} slide={s} index={i} platform={project.platform} brandId={project.brand_id} projectId={id} onChange={updateSlide} />
+                  <DesignerSlide key={s.id || i} slide={s} index={i} platform={project.platform} brandId={project.brand_id} projectId={id} design={design} ratio={ratioOverride} onChange={updateSlide} />
                 ))}
               </div>
             ) : (
               <div className="rounded-2xl border border-slate-200 bg-white p-8">
-                <CarouselViewer slides={content.slides || []} ratio={plat.ratio} accent={plat.color} />
+                <CarouselViewer slides={content.slides || []} ratio={ratioOverride} accent={content.accent || plat.color} design={design} />
               </div>
             )}
           </div>

@@ -43,6 +43,17 @@ Build **CreateEQ — AI Social Content Studio by Innoira Agentic Suite** ("One I
 - **Brand Auto-Import**: POST `/api/brands/import-from-url` scrapes site → suggested name/colors/logo/font (review before save); wired into Brand Kit dialog.
 - Verified: iteration_4 — 14/14 backend, full frontend E2E, zero bugs.
 
+## Feature batch (2026-06-25) — Hero, Industry Colors, Editor Design, Detail Actions
+- **Landing hero**: generated premium illustration ("one brief → every platform") in Home hero.
+- **Distinctive industry colors** (`theme_for` v5): vivid multi-stop gradients, per-industry accent + secondary hue, seed-rotated per template (3 recipes) so cards vary within an industry.
+- **Editor design controls** (Designer Mode `DesignPanel`): font family (8), headline/body size, platform SIZE preset + industry recommendation hint, logo toggle/placement/text/url, headshot toggle/placement/url — applied across slides (`SlideCard`) and persisted in `content.design`.
+- **Template Detail**: brand-picker chips, and one-click **Campaign-from-Template** (`/api/templates/{id}/expand-campaign` → async job).
+- **Sidebar**: gradient active-state polish.
+- Verified: iteration_5 — backend 11/11 (after v5 fix), frontend E2E all green.
+
+## Deferred (next up)
+- Content Calendar (schedule by platform/date/time), One-Click Export (PDF/PNG pack), Visual Consistency Lock (locked subject/lighting/palette across campaign images), real AI cover image per template, durable Redis-backed workers.
+
 ## Backlog / Remaining
 - **P1**: Async job pattern (job_id + polling) for long generations (image ~40-60s, campaign ~40s) to avoid ingress timeouts at scale.
 - **P2**: Calendar + scheduling, real social publishing, analytics, team/roles/approvals, multilingual + RTL, A/B variations, admin console, Stripe billing, CSV bulk create, PNG/PDF/ZIP export rendering.

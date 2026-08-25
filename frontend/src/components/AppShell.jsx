@@ -54,8 +54,8 @@ export default function AppShell({ children }) {
                 end={item.to === "/dashboard"}
                 data-testid={`nav-${item.label.toLowerCase()}`}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                    isActive ? "bg-[#2962FF] text-white" : "text-white/60 hover:bg-white/10 hover:text-white"
+                  `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all ${
+                    isActive ? "bg-gradient-to-r from-[#1D63FF] to-[#6A48FF] text-white shadow-lg shadow-[#2962FF]/25" : "text-white/60 hover:bg-white/10 hover:text-white"
                   }`
                 }
               >
