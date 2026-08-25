@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import CarouselViewer from "@/components/CarouselViewer";
+import PricingSection from "@/components/PricingSection";
 import { PLATFORMS } from "@/lib/constants";
 
 const DEMO_SLIDES = [
@@ -272,28 +273,7 @@ export default function Home() {
       <section id="pricing" className="py-28 bg-[#F7F8FF] border-y border-slate-100">
         <div className="max-w-7xl mx-auto px-6">
           <SectionHeading center eyebrow="Pricing" title="Simple, scalable pricing" subtitle="Start free. Upgrade when your content engine takes off." />
-          <div className="mt-16 grid md:grid-cols-3 gap-6 max-w-5xl mx-auto items-start">
-            {[
-              { name: "Free", price: "$0", desc: "Experience the core magic.", features: ["Limited carousels & posts", "1 Brand Kit", "Standard export"], cta: "Create Free" },
-              { name: "Pro", price: "$29", desc: "For serious creators.", features: ["Unlimited generations", "Campaign Studio", "High-res image packs", "Designer Mode"], cta: "Start Pro", featured: true },
-              { name: "Agency", price: "$99", desc: "For teams & agencies.", features: ["Everything in Pro", "Multiple brands", "Team collaboration", "Approvals & roles"], cta: "Start Agency" },
-            ].map((p) => (
-              <motion.div key={p.name} {...fade} className={`rounded-3xl p-8 border ${p.featured ? "border-[#2962FF] bg-white shadow-xl ring-1 ring-[#2962FF]/20 md:-mt-3 md:mb-3" : "border-slate-200 bg-white"}`}>
-                {p.featured && <span className="inline-block mb-3 rounded-full bg-[#F2AE4A] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#0B1657]">Most popular</span>}
-                <h3 className="font-display text-xl font-bold text-slate-900">{p.name}</h3>
-                <p className="mt-1 text-sm text-slate-500">{p.desc}</p>
-                <p className="mt-5 font-display text-4xl font-extrabold text-slate-900">{p.price}<span className="text-base font-medium text-slate-400">/mo</span></p>
-                <ul className="mt-6 space-y-3">
-                  {p.features.map((f) => (
-                    <li key={f} className="flex items-center gap-2 text-sm text-slate-700"><Check className="h-4 w-4 text-[#2962FF] shrink-0" /> {f}</li>
-                  ))}
-                </ul>
-                <button data-testid={`pricing-${p.name.toLowerCase()}-btn`} onClick={() => navigate("/pricing")} className={`mt-8 w-full rounded-full px-5 py-3 text-sm font-semibold transition-colors ${p.featured ? "bg-[#2962FF] text-white hover:bg-[#1D50E0]" : "bg-[#0B1657] text-white hover:bg-[#16245C]"}`}>
-                  {p.cta}
-                </button>
-              </motion.div>
-            ))}
-          </div>
+          <div className="mt-14"><PricingSection /></div>
         </div>
       </section>
 

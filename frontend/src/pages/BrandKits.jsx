@@ -85,7 +85,7 @@ export default function BrandKits() {
       ) : (
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {brands.map((b) => (
-            <div key={b.id} data-testid={`brand-card-${b.id}`} className="rounded-2xl border border-slate-200 bg-white p-5">
+            <div key={b.id} data-testid={`brand-card-${b.id}`} className={`rounded-2xl border bg-white p-5 ${b.archived ? "border-amber-200 opacity-75" : "border-slate-200"}`}>
               <div className="flex items-center justify-between">
                 <div className="flex gap-1.5">
                   <span className="h-8 w-8 rounded-lg" style={{ background: b.primary_color }} />
@@ -98,7 +98,10 @@ export default function BrandKits() {
               </div>
               <p className="mt-4 font-display font-bold text-slate-900">{b.name}</p>
               {b.tagline && <p className="text-sm text-slate-500">{b.tagline}</p>}
-              <span className="mt-3 inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">{b.tone}</span>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">{b.tone}</span>
+                {b.archived && <span data-testid={`brand-archived-${b.id}`} className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-700">Archived — Upgrade to reactivate</span>}
+              </div>
             </div>
           ))}
         </div>

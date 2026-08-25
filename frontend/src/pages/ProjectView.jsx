@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import {
   ArrowLeft, Palette, Zap, Download, Copy, Loader2, Wand2, Check,
   Gauge, Hash, Sparkles, Trash2, Globe, ImageIcon, FileArchive, CalendarPlus, Lock,
+  MessageSquare, CheckCircle2, Clock, Send,
 } from "lucide-react";
 import api from "@/lib/api";
 import CarouselViewer, { SlideCard } from "@/components/CarouselViewer";
@@ -68,6 +69,62 @@ function DesignPanel({ design, ratio, onChange }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ApprovalBar({ projectId, initial }) {
+  const STATUSES = [
+    { id: "in_review", label: "In review", icon: Clock, color: "#F59E0B" },
+    { id: "approved", label: "Approved", icon: CheckCircle2, color: "#0E9F6E" },
+    { id: "changes_requested", label: "Changes requested", icon: MessageSquare, color: "#EF4444" },
+  ];
+  const [status, setStatus] = useState(initial || "draft");
+  const [comments, setComments] = useState([]);
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => { api.get(`/projects/${projectId}/comments`).then((r) => setComments(r.data)).catch(() => {}); }, [projectId]);
+
+  const setApproval = async (s) => {
+    try { await api.post(`/projects/${projectId}/approval`, { status: s }); setStatus(s); toast.success(`Marked ${s.replace("_", " ")}`); }
+    catch (e) { toast.error("Could not update"); }
+  };
+  const addComment = async () => {
+    if (!text.trim()) return;
+    try { const r = await api.post(`/projects/${projectId}/comments`, { text }); setComments((c) => [...c, r.data]); setText(""); }
+    catch (e) { toast.error("Could not comment"); }
+  };
+  const cur = STATUSES.find((s) => s.id === status);
+
+  return (
+    <div className="mt-6 rounded-2xl border border-[#B7C2FF] bg-white p-4" data-testid="approval-bar">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-sm">
+          <span className="text-xs font-semibold uppercase tracking-wide text-[#6A48FF]">Review status</span>
+          <span className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: (cur?.color || "#94A3B8") + "1a", color: cur?.color || "#64748B" }}>{cur?.label || "Draft"}</span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {STATUSES.map((s) => {
+            const Icon = s.icon;
+            return <button key={s.id} data-testid={`approval-${s.id}`} onClick={() => setApproval(s.id)} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${status === s.id ? "text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`} style={status === s.id ? { background: s.color, borderColor: s.color } : {}}><Icon className="h-3.5 w-3.5" /> {s.label}</button>;
+          })}
+          <button data-testid="approval-comments-toggle" onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"><MessageSquare className="h-3.5 w-3.5" /> {comments.length}</button>
+        </div>
+      </div>
+      {open && (
+        <div className="mt-3 border-t border-slate-100 pt-3">
+          <div className="space-y-2 max-h-40 overflow-y-auto">
+            {comments.length === 0 ? <p className="text-xs text-slate-400">No comments yet.</p> : comments.map((c) => (
+              <div key={c.id} className="text-sm"><span className="font-semibold text-slate-800">{c.author}</span> <span className="text-slate-600">{c.text}</span>{c.kind === "approval" && <span className="ml-1 text-[10px] uppercase text-[#6A48FF]">· {c.status?.replace("_", " ")}</span>}</div>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-2">
+            <input data-testid="approval-comment-input" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addComment()} placeholder="Add a comment…" className="flex-1 rounded-lg border border-[#B7C2FF] px-3 py-2 text-sm outline-none focus:border-[#2962FF]" />
+            <button data-testid="approval-comment-send" onClick={addComment} className="inline-flex items-center gap-1.5 cta-primary px-4 py-2 text-sm font-semibold"><Send className="h-4 w-4" /></button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -446,6 +503,8 @@ export default function ProjectView() {
           </button>
         </div>
       </div>
+
+      {isCampaign && <ApprovalBar projectId={id} initial={project.approval_status} />}
 
       {/* CAMPAIGN VIEW */}
       {isCampaign ? (

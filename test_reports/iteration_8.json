@@ -1,0 +1,57 @@
+{
+  "summary": "Iteration 8 validated Phase 2 (add-ons, downgrade archiving, admin analytics/pricing/coupons, funnel events) + Phase 3 (Client Studio CRUD, campaign generator job start, approvals+comments) + landing/pricing shared component. Backend: 12/12 pytest passed in ~4s. Frontend E2E: landing (/) '#pricing' section and /pricing both render the shared PricingSection with 3 plan cards (plan-card-create/grow/scale), prices $19/$49/$149 (monthly) ↔ $190/$490/$1490 (annual toggle via billing-monthly/billing-annual), Grow marked MOST POPULAR, comparison-table and enterprise-cta present on both, pricing-start-trial CTA present. /clients: SCALE user sees list, client-new-btn opens dialog (client-name, client-industry, client-create) and creates a workspace; client-generate-{id} opens dialog with gen-product / gen-run. Non-SCALE user (subscribed to CREATE) sees clients-upgrade routing to /pricing. /admin/pricing shows admin-plan-{create,grow,scale}, price-monthly-grow, admin-save-pricing, coupon-code, coupon-add. /admin/analytics shows metric-mrr/arr/arpu/total-users + trial-funnel bar list. /settings/billing shows all 5 addon-{brand,images,content,user,client} cards + addon-buy-brand click succeeds (mocked purchase, no error). Sidebar for admin shows Clients + Admin Pricing + Admin Analytics.",
+  "feature_verdicts": [
+    "POST /api/billing/addons/purchase brand → maxBrands +1 (1→2), images → maxAIImages +100 — PASS",
+    "Locked (canceled) user add-on purchase → 402 workspace_locked — PASS",
+    "Downgrade archiving: 3 brands on grow, downgrade to create → oldest active, 2 newest archived=true; POST /brands still 402 limit_reached; re-subscribe grow → all 3 active again — PASS",
+    "GET /admin/analytics returns totalUsers/trialUsers/activePaid/byPlan(create,grow,scale)/mrr/arr/arpu/trialConversion/churn/funnel(6 events)/topTemplates/cancelReasons; non-admin → 403 — PASS",
+    "PUT /admin/plans {create.price_monthly:25, entitlements.maxBrands:2, trial_config.duration_days:10} persists; public /billing/plans reflects override; new user's trial has 10 days remaining; PUT {} resets — PASS",
+    "POST /admin/coupons {code:'testlaunch...',percent_off:20} → uppercased in response and listed by GET — PASS",
+    "POST /events {pricing_page_viewed} and {checkout_started} → 200, admin analytics funnel counters incremented — PASS",
+    "Non-SCALE GET /clients → 402 feature=clientWorkspaces upgrade_to=scale; SCALE subscribe → create/list/delete client (id cli_*) — PASS",
+    "SCALE POST /clients/{cid}/generate-campaign returns job_id (job_*) status=queued (full completion skipped by design — real AI 1-2 min) — PASS",
+    "POST /projects/{id}/approval {status:'in_review',comment:'looks good'} sets approval_status and creates approval comment; POST /projects/{id}/comments adds; GET returns them ordered by created_at ASC — PASS",
+    "Landing '/' pricing section === /pricing (both render shared PricingSection with plan-card-create/grow/scale, $19/$49/$149, MOST POPULAR on Grow, monthly↔annual toggle, comparison-table, enterprise-cta) — PASS",
+    "/settings/billing addon-buy-brand triggers purchase + refresh, all 5 addon-* cards present, billing-plan-badge visible — PASS",
+    "/clients: SCALE creates client via dialog (client-name/create), generate dialog opens (gen-product/gen-run); non-SCALE shows clients-upgrade → /pricing — PASS",
+    "/admin/pricing renders all admin-plan-*, price-monthly-*, admin-save-pricing, coupon-code, coupon-add; /admin/analytics renders metric-* stats + trial-funnel — PASS",
+    "Sidebar shows Clients + Admin Pricing + Admin Analytics for admin — PASS"
+  ],
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/clients (SCALE)", "issues": ["Radix Dialog console warning: DialogContent is missing a Description or aria-describedby. Not visible but affects a11y — add DialogDescription or aria-describedby to the New Client + Generate dialogs."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration8_phase23.py",
+    "/app/test_reports/pytest/iteration8.xml"
+  ],
+  "action_items": [
+    "(Nice-to-have) Add aria-describedby/DialogDescription to the Clients page dialogs to remove the Radix a11y warning.",
+    "(Nice-to-have) POST /billing/subscribe should validate payload.cycle (currently silently defaults invalid cycles to 30 days).",
+    "(Optional) Admin PUT /admin/plans still accepts arbitrary dict without schema — safe for admin-only but a pydantic model would harden it."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now ~1856 lines with billing + clients + approvals + analytics all inline. Iter7 already flagged this; extraction into routers/{billing,admin_billing,clients,approvals,analytics}.py + services/entitlements.py is overdue.",
+    "/clients POST enforces clientWorkspaces limit BEFORE checking if user is SCALE (enforce_limit calls enforce_not_locked but if cap=0 the limit check passes since 0 == 0 fails the >=cap check inversely). Actually cap=0 and current=0 → 0>=0 True → 402 limit_reached (feature name clientWorkspaces). Works, but the 402 code is 'limit_reached' with feature=clientWorkspaces instead of 'feature_locked'; consider explicit enforce_feature for consistency.",
+    "client_generate_campaign uses enforce_feature('completeCampaign', upgrade_to='scale') but the actual gating we want is scale-only. A CREATE user has completeCampaign=False → correctly 402. A GROW user has completeCampaign=True and could call this endpoint if they somehow have a client (they can't create one since clientWorkspaces=0), so it's defensively fine, but consider gating on clientWorkspaces too.",
+    "POST /clients/{cid}/generate-campaign passes payload.channels straight into job['payload']['platforms'] — no validation that channels is non-empty. Add min-length pydantic validator.",
+    "/projects/{id}/approval writes approval_status without validating status against the allowed enum ('draft','in_review','approved','changes_requested'). Add Literal type.",
+    "/projects/{id}/comments does not verify ownership of the project — any authenticated user can post/list comments on any project_id. This is a MULTI-TENANT LEAK. Should filter with {'id':project_id,'user_id':user.user_id} before allowing comment writes/reads.",
+    "_reconcile_brand_archiving uses fixed 10**6 fallback for UNLIMITED — cleaner to short-circuit if cap==UNLIMITED.",
+    "Addons list append doesn't validate SKU availability; a locked user is stopped, but nothing prevents a user from stacking 100 brand addons in a loop (no rate limit). Add per-request qty cap or de-dup logic in production."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration8_phase23.py (new — 12 tests covering addon purchase (3), downgrade archiving (1), admin analytics (1), admin pricing override + reset (1), coupon uppercase (1), funnel events (1), clients CRUD + gate (1), client campaign job start (1), approvals+comments ordering (1), pricing regression (1))"
+  ],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "100% (landing pricing, /pricing shared component, /clients SCALE CRUD + non-SCALE upgrade, /admin/pricing, /admin/analytics, /settings/billing addon purchase, admin sidebar nav)"},
+  "test_credentials": "Backend pytest spins ephemeral users per test via _mk_user (see /app/backend/tests/test_iteration8_phase23.py). Frontend session for Playwright: admin uid=test-fe-iter8-admin-1787656278786 tok=test_sess_fe_iter8_admin_1787656278786 (email qa+feiter8admin...@createeq.test); scale uid=test-fe-iter8-scale-1787656278786 tok=test_sess_fe_iter8_scale_1787656278786 (email @qa-nonadmin.example). Admin was subscribed to CREATE plan mid-run for non-SCALE gating test; scale user was subscribed to SCALE. Both left in place (7-day session).",
+  "seed_data_creation": "2 FE users + sessions (admin@createeq.test + scale non-admin) + 1 SCALE subscription + at least 1 client_workspace + 1 addon purchase on scale user + 1 CREATE subscription on admin. All under uid prefix test-fe-iter8-*. Coupons with TEST prefix are cleaned by pytest fixture. Backend pytest also creates ephemeral test-iter8-* users cleaned up in a module fixture.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "1) All Phase 2/3 endpoints verified. Client campaign job START verified (not full completion — real AI ~1-2 min). 2) The /projects/{id}/comments endpoint does NOT enforce ownership on GET/POST — needs main-agent attention (multi-tenant leak). 3) The approval endpoint does NOT validate status enum — any string is accepted. 4) After iter8 tests, admin plan overrides were RESET (PUT {} confirmed → public /billing/plans shows create=$19, trial=7 days). 5) The scale FE user has a client_workspace + purchased brand addon still in place for follow-up UI tests. 6) When testing pricing text, note inner_text returns 'MOST POPULAR' (uppercase via CSS text-transform) even though source is 'Most popular' — case-insensitive assertions recommended. 7) Radix DialogContent warnings on Clients page dialogs — a11y only, functionally fine.",
+  "rca of the issue": "N/A — all 12 backend + 15 frontend assertions passed. Only a11y warnings on Clients dialogs and a code-review multi-tenant leak on /projects/{id}/comments (not exploited in tests but flagged as HIGH-priority follow-up for main agent)."
+}

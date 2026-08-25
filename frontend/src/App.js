@@ -25,6 +25,9 @@ import ImageStudio from "@/pages/ImageStudio";
 import Calendar from "@/pages/Calendar";
 import Pricing from "@/pages/Pricing";
 import Billing from "@/pages/Billing";
+import Clients from "@/pages/Clients";
+import AdminAnalytics from "@/pages/AdminAnalytics";
+import AdminPricing from "@/pages/AdminPricing";
 import ComingSoon from "@/pages/ComingSoon";
 
 const shell = (el) => (
@@ -46,6 +49,9 @@ function AppRouter() {
       <Route path="/pricing" element={<Pricing />} />
       <Route path="/dashboard" element={shell(<Dashboard />)} />
       <Route path="/settings/billing" element={shell(<Billing />)} />
+      <Route path="/clients" element={shell(<Clients />)} />
+      <Route path="/admin/analytics" element={shell(<AdminAnalytics />)} />
+      <Route path="/admin/pricing" element={shell(<AdminPricing />)} />
       <Route path="/create" element={shell(<ExpressMode />)} />
       <Route path="/campaign-studio" element={shell(<CampaignStudio />)} />
       <Route path="/projects" element={shell(<Projects />)} />

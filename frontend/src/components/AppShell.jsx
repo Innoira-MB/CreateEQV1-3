@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import {
   Home, PlusCircle, FolderKanban, Megaphone, LayoutTemplate, Palette,
   Image, Calendar, BarChart3, Lightbulb, Settings, Sparkles, LogOut,
-  Wand2, Repeat, Shield, CreditCard, ArrowRight,
+  Wand2, Repeat, Shield, CreditCard, ArrowRight, Users, Settings2,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { BillingProvider, useBilling } from "@/context/BillingContext";
@@ -15,6 +15,7 @@ const NAV = [
   { to: "/dashboard", label: "Home", icon: Home },
   { to: "/create", label: "Create", icon: PlusCircle },
   { to: "/campaign-studio", label: "Campaigns", icon: Megaphone },
+  { to: "/clients", label: "Clients", icon: Users },
   { to: "/image-studio", label: "AI Images", icon: Wand2 },
   { to: "/repurpose", label: "Repurpose", icon: Repeat },
   { to: "/projects", label: "Projects", icon: FolderKanban },
@@ -65,7 +66,11 @@ function PlanBadge() {
 function Shell({ children }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const nav = user?.is_admin ? [...NAV, { to: "/admin/templates", label: "Admin", icon: Shield }] : NAV;
+  const nav = user?.is_admin ? [...NAV,
+    { to: "/admin/templates", label: "Admin Templates", icon: Shield },
+    { to: "/admin/pricing", label: "Admin Pricing", icon: Settings2 },
+    { to: "/admin/analytics", label: "Admin Analytics", icon: BarChart3 },
+  ] : NAV;
 
   return (
     <div className="min-h-screen bg-[#F7F8FF] flex">

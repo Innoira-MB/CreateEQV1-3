@@ -68,10 +68,19 @@ Repositioned to **"AI Content & Campaign Studio — One Brief. Your Entire Campa
 - **Frontend**: `/pricing` (public: 3 cards, GROW=Most Popular, monthly/annual toggle, comparison table, Enterprise Talk-to-Sales, trial CTA); `/settings/billing` (plan, usage bars, value stats, add-ons, cancel w/ reasons, pause); AppShell **TrialBanner** + **PlanBadge** + Billing menu; value-based Dashboard ("This month" campaigns/assets/hours saved/brands + recommended action); Campaign Studio **output picker**.
 - Verified: iteration_7 — backend 13/13, frontend E2E all green, zero bugs. **Checkout is MOCKED** (real payment gateway deferred by user choice).
 
+## Feature batch (2026-06-19) — Monetization Phase 2 + Phase 3 + landing pricing sync
+- **Add-on checkout (mocked)**: `/api/billing/addons/purchase` grants extra brands/images/seats/clients immediately (stacked on plan entitlements via `_resolve_entitlements`); wired into Billing settings (`addon-buy-*`).
+- **Downgrade archiving**: `_reconcile_brand_archiving` archives (never deletes) brands beyond the new plan's allowance on downgrade, reactivates on upgrade; `BrandKit.archived` surfaced with "Archived — Upgrade to reactivate" badge; `create_brand` counts non-archived only.
+- **Admin control panel** (`/admin/pricing`): edit plan prices/limits + trial duration/CC requirement (PUT /admin/plans, DB overrides), create promo codes (/admin/coupons). **SaaS analytics** (`/admin/analytics`): MRR/ARR/ARPU, users by plan, trial conversion, churn, trial funnel (from `usage_events` via `/api/events`), top templates, cancel reasons.
+- **Client Studio (SCALE)**: `client_workspaces` CRUD (gated by `clientWorkspaces`), **Client Campaign Generator** (`/clients/{id}/generate-campaign` → campaign-generate job tagged `client_id`, `approval_status='draft'`), **approvals & comments** (`/projects/{id}/approval`, `/projects/{id}/comments`) with an ApprovalBar in campaign ProjectView. UI: `/clients` page (upgrade screen for non-SCALE).
+- **Landing pricing = Pricing page**: shared `components/PricingSection.jsx` used by both Home `#pricing` and `/pricing` (identical cards/toggle/comparison/enterprise, real $19/$49/$149 plans).
+- Nav: added Clients + Admin Pricing + Admin Analytics.
+- Verified: iteration_8 — backend 12/12, frontend E2E 100%, zero bugs. Checkout & add-ons remain **MOCKED**.
+
 ## Deferred (next up)
-- **Phase 2**: admin pricing/promo UI + SaaS admin analytics & trial funnel, add-ons purchase, downgrade archiving, expanded usage events.
-- **Phase 3**: Client Campaign Generator (SCALE), client workspaces/approvals/roles, expanded Industry Template Library + private team libraries.
-- Real payment gateway (Stripe) wiring to replace mocked checkout.
+- Real payment gateway (Stripe) to replace mocked checkout/add-ons (test key available in pod).
+- Team seats/roles (RBAC) beyond client approvals; multi-brand analytics dashboards.
+- Progressive onboarding wizard (What to create → brand via URL → what promoting → generate).
 - Content Calendar (schedule by platform/date/time), One-Click Export (PDF/PNG pack), Visual Consistency Lock (locked subject/lighting/palette across campaign images), real AI cover image per template, durable Redis-backed workers.
 
 ## Backlog / Remaining

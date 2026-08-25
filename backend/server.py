@@ -74,6 +74,7 @@ class BrandKit(BaseModel):
     banned_phrases: Optional[str] = ""
     instructions: Optional[str] = ""
     logo_url: Optional[str] = ""
+    archived: Optional[bool] = False
     created_at: str = Field(default_factory=lambda: iso(now_utc()))
 
 
@@ -281,10 +282,9 @@ async def list_brands(user: User = Depends(get_current_user)):
     docs = await db.brand_kits.find({"user_id": user.user_id}, {"_id": 0}).to_list(200)
     return docs
 
-
 @api_router.post("/brands", response_model=BrandKit)
 async def create_brand(payload: BrandKitInput, user: User = Depends(get_current_user)):
-    count = await db.brand_kits.count_documents({"user_id": user.user_id})
+    count = await db.brand_kits.count_documents({"user_id": user.user_id, "archived": {"$ne": True}})
     await enforce_limit(user.user_id, "maxBrands", count, upgrade_to="grow")
     brand = BrandKit(user_id=user.user_id, **payload.model_dump())
     await db.brand_kits.insert_one(brand.model_dump())
@@ -1083,6 +1083,7 @@ async def _run_generation_job(job_id: str):
             camp = {"id": f"camp_{uuid.uuid4().hex[:10]}", "user_id": user_id, "type": "campaign", "kind": "campaign",
                     "title": content.get("campaignTitle", payload.get("brief", "")[:60]), "platforms": payload.get("platforms", []),
                     "goal": payload.get("goal"), "brand_id": payload.get("brand_id"), "status": "Draft", "content": content,
+                    "client_id": payload.get("client_id"), "approval_status": "draft" if payload.get("client_id") else None,
                     "created_at": iso(now_utc()), "modified_at": iso(now_utc())}
             await db.projects.insert_one(camp)
             await _log_usage(user_id, "campaign", ai_service.MODEL_HIGH)
@@ -1435,6 +1436,12 @@ async def _resolve_entitlements(user_id: str):
     ov = await _plan_overrides()
     sub = await _get_subscription(user_id)
     ent = plans_mod.entitlements_for(sub, ov)
+    # Apply purchased add-on grants on top of base plan entitlements.
+    for a in (sub.get("addons") or []):
+        grants = a.get("grants") or {}
+        for k, v in grants.items():
+            if isinstance(ent.get(k), int) and ent.get(k) != plans_mod.UNLIMITED:
+                ent[k] = ent[k] + v * a.get("qty", 1)
     return sub, ent, ov
 
 
@@ -1510,6 +1517,25 @@ class SubscribeInput(BaseModel):
     coupon: Optional[str] = None
 
 
+async def _reconcile_brand_archiving(user_id: str):
+    """On downgrade, archive (never delete) brands beyond the plan's allowance; on upgrade,
+    reactivate archived brands up to the new allowance."""
+    _, ent, _ = await _resolve_entitlements(user_id)
+    cap = ent.get("maxBrands")
+    if cap == plans_mod.UNLIMITED or cap is None:
+        cap = 10 ** 6
+    brands = await db.brand_kits.find({"user_id": user_id}, {"_id": 0, "id": 1, "archived": 1, "created_at": 1}).sort("created_at", 1).to_list(1000)
+    active = [b for b in brands if not b.get("archived")]
+    archived = [b for b in brands if b.get("archived")]
+    if len(active) > cap:
+        for b in active[cap:]:
+            await db.brand_kits.update_one({"id": b["id"]}, {"$set": {"archived": True}})
+    elif len(active) < cap and archived:
+        can_restore = cap - len(active)
+        for b in archived[:can_restore]:
+            await db.brand_kits.update_one({"id": b["id"]}, {"$set": {"archived": False}})
+
+
 @api_router.post("/billing/start-trial")
 async def start_trial(user: User = Depends(get_current_user)):
     existing = await db.subscriptions.find_one({"user_id": user.user_id}, {"_id": 0})
@@ -1542,6 +1568,7 @@ async def billing_subscribe(payload: SubscribeInput, user: User = Depends(get_cu
            "current_period_end": iso(now + timedelta(days=days)), "coupon": (coupon or {}).get("code"),
            "cancel_reason": None, "mocked": True, "updated_at": iso(now)}
     await db.subscriptions.update_one({"user_id": user.user_id}, {"$set": sub}, upsert=True)
+    await _reconcile_brand_archiving(user.user_id)
     await db.invoices.insert_one({"id": f"inv_{uuid.uuid4().hex[:10]}", "user_id": user.user_id,
                                   "plan": payload.plan, "cycle": payload.cycle, "mocked": True,
                                   "created_at": iso(now)})
@@ -1603,6 +1630,195 @@ async def admin_create_coupon(payload: CouponInput, admin: User = Depends(requir
     doc = {"id": f"cpn_{uuid.uuid4().hex[:8]}", **payload.model_dump(), "code": payload.code.upper(),
            "redemptions": 0, "created_at": iso(now_utc())}
     await db.coupons.update_one({"code": doc["code"]}, {"$set": doc}, upsert=True)
+    return doc
+
+
+# ---------------- Add-ons (mocked purchase) ----------------
+class AddonPurchaseInput(BaseModel):
+    addon_id: str
+    qty: int = 1
+
+
+@api_router.post("/billing/addons/purchase")
+async def purchase_addon(payload: AddonPurchaseInput, user: User = Depends(get_current_user)):
+    addon = next((a for a in plans_mod.ADDONS if a["id"] == payload.addon_id), None)
+    if not addon:
+        raise HTTPException(status_code=400, detail="Unknown add-on")
+    sub = await _get_subscription(user.user_id)
+    if sub.get("status") not in ("trialing", "active"):
+        raise _upgrade_error("workspace_locked", "Choose a plan before adding extras.")
+    entry = {"id": addon["id"], "name": addon["name"], "grants": addon["grants"],
+             "qty": max(1, payload.qty), "price": addon["price"], "purchased_at": iso(now_utc()), "mocked": True}
+    await db.subscriptions.update_one({"user_id": user.user_id}, {"$push": {"addons": entry}})
+    await _reconcile_brand_archiving(user.user_id)
+    await _track(user.user_id, "addon_purchased", {"addon": addon["id"]})
+    _, ent, _ = await _resolve_entitlements(user.user_id)
+    return {"ok": True, "mocked": True, "entitlements": ent}
+
+
+# ---------------- Funnel event tracking ----------------
+class EventInput(BaseModel):
+    event: str
+    meta: dict = {}
+
+
+@api_router.post("/events")
+async def track_event(payload: EventInput, user: User = Depends(get_current_user)):
+    await _track(user.user_id, payload.event, payload.meta)
+    return {"ok": True}
+
+
+# ---------------- Admin SaaS analytics ----------------
+@api_router.get("/admin/analytics")
+async def admin_analytics(admin: User = Depends(require_admin)):
+    ov = await _plan_overrides()
+    merged = plans_mod.merge_overrides(ov)
+    subs = await db.subscriptions.find({}, {"_id": 0}).to_list(100000)
+    total_users = await db.users.count_documents({})
+    by_status = {}
+    by_plan = {"create": 0, "grow": 0, "scale": 0}
+    mrr = 0.0
+    for s in subs:
+        by_status[s.get("status")] = by_status.get(s.get("status"), 0) + 1
+        if s.get("status") == "active" and s.get("plan") in by_plan:
+            by_plan[s["plan"]] += 1
+            p = merged["plans"].get(s["plan"], {})
+            price = (p.get("price_annual", 0) / 12) if s.get("billing_cycle") == "annual" else p.get("price_monthly", 0)
+            mrr += price or 0
+    active_paid = sum(by_plan.values())
+    trialing = by_status.get("trialing", 0)
+    canceled = by_status.get("canceled", 0) + by_status.get("expired", 0)
+
+    async def ev(event):
+        return await db.usage_events.count_documents({"event": event})
+    funnel = {
+        "trial_started": await ev("trial_started"),
+        "brand_created": await db.brand_kits.count_documents({}),
+        "first_campaign": await db.projects.count_documents({"type": "campaign"}),
+        "first_export": await ev("export") + await ev("content_exported"),
+        "pricing_viewed": await ev("pricing_page_viewed"),
+        "checkout_started": await ev("checkout_started"),
+        "trial_converted": await ev("trial_converted"),
+    }
+    top_templates = await db.templates.find({}, {"_id": 0, "name": 1, "useCount": 1}).sort("useCount", -1).limit(5).to_list(5)
+    cancel_reasons = {}
+    for s in subs:
+        r = s.get("cancel_reason")
+        if r:
+            cancel_reasons[r] = cancel_reasons.get(r, 0) + 1
+    return {
+        "totalUsers": total_users, "trialUsers": trialing, "activePaid": active_paid,
+        "byPlan": by_plan, "byStatus": by_status,
+        "mrr": round(mrr, 2), "arr": round(mrr * 12, 2),
+        "arpu": round(mrr / active_paid, 2) if active_paid else 0,
+        "trialConversion": round(funnel["trial_converted"] / trialing * 100, 1) if trialing else 0,
+        "churn": canceled,
+        "campaignsGenerated": await db.projects.count_documents({"type": "campaign"}),
+        "assetsGenerated": await db.projects.count_documents({"type": "project"}),
+        "aiImages": await db.ai_usage.count_documents({"gen_type": "image"}),
+        "funnel": funnel, "topTemplates": top_templates, "cancelReasons": cancel_reasons,
+    }
+
+
+# ---------------- Client Workspaces + Client Campaign Generator (SCALE) ----------------
+class ClientWorkspaceInput(BaseModel):
+    name: str
+    industry: Optional[str] = ""
+    brand_id: Optional[str] = None
+    primary_color: Optional[str] = "#0B1657"
+    accent_color: Optional[str] = "#2962FF"
+    notes: Optional[str] = ""
+
+
+@api_router.get("/clients")
+async def list_clients(user: User = Depends(get_current_user)):
+    await enforce_feature(user.user_id, "clientWorkspaces", upgrade_to="scale")
+    return await db.client_workspaces.find({"user_id": user.user_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+@api_router.post("/clients")
+async def create_client(payload: ClientWorkspaceInput, user: User = Depends(get_current_user)):
+    count = await db.client_workspaces.count_documents({"user_id": user.user_id})
+    await enforce_limit(user.user_id, "clientWorkspaces", count, upgrade_to="scale")
+    doc = {"id": f"cli_{uuid.uuid4().hex[:10]}", "user_id": user.user_id, **payload.model_dump(),
+           "created_at": iso(now_utc())}
+    await db.client_workspaces.insert_one(doc)
+    doc.pop("_id", None)
+    await _track(user.user_id, "client_workspace_created", {"client": doc["id"]})
+    return doc
+
+
+@api_router.delete("/clients/{cid}")
+async def delete_client(cid: str, user: User = Depends(get_current_user)):
+    await db.client_workspaces.delete_one({"id": cid, "user_id": user.user_id})
+    return {"ok": True}
+
+
+class ClientCampaignInput(BaseModel):
+    client_id: str
+    objective: str = "Awareness"
+    product: str
+    audience: Optional[str] = ""
+    channels: List[str] = ["LinkedIn", "Instagram", "X"]
+    tone: Optional[str] = "Professional"
+    duration: Optional[str] = "2 weeks"
+    brand_id: Optional[str] = None
+
+
+@api_router.post("/clients/{cid}/generate-campaign")
+async def client_generate_campaign(cid: str, payload: ClientCampaignInput, user: User = Depends(get_current_user)):
+    await enforce_feature(user.user_id, "completeCampaign", upgrade_to="scale")
+    client = await db.client_workspaces.find_one({"id": cid, "user_id": user.user_id}, {"_id": 0})
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+    brief = (f"Client: {client['name']} ({client.get('industry','')}). Product/service: {payload.product}. "
+             f"Audience: {payload.audience or 'general'}. Tone: {payload.tone}. "
+             f"Campaign duration: {payload.duration}. Objective: {payload.objective}.")
+    job = {"id": f"job_{uuid.uuid4().hex[:12]}", "user_id": user.user_id, "kind": "campaign-generate",
+           "payload": {"brief": brief, "goal": payload.objective, "platforms": payload.channels,
+                       "brand_id": payload.brand_id or client.get("brand_id"), "asset_types": [],
+                       "client_id": cid},
+           "status": "queued", "progress": 0, "stage": "Queued", "result": None, "error": None,
+           "retry_count": 0, "created_at": iso(now_utc()), "updated_at": iso(now_utc())}
+    await db.generation_jobs.insert_one(job)
+    asyncio.create_task(_run_generation_job(job["id"]))
+    return {"job_id": job["id"], "status": "queued"}
+
+
+# ---------------- Approvals & Comments ----------------
+class ApprovalInput(BaseModel):
+    status: str  # draft | in_review | approved | changes_requested
+    comment: Optional[str] = ""
+
+
+@api_router.post("/projects/{project_id}/approval")
+async def set_approval(project_id: str, payload: ApprovalInput, user: User = Depends(get_current_user)):
+    proj = await db.projects.find_one({"id": project_id, "user_id": user.user_id}, {"_id": 0})
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    await db.projects.update_one({"id": project_id}, {"$set": {"approval_status": payload.status, "modified_at": iso(now_utc())}})
+    if payload.comment:
+        await db.comments.insert_one({"id": f"cmt_{uuid.uuid4().hex[:8]}", "project_id": project_id,
+                                      "user_id": user.user_id, "author": user.name, "text": payload.comment,
+                                      "kind": "approval", "status": payload.status, "created_at": iso(now_utc())})
+    await _track(user.user_id, "approval_" + payload.status, {"project": project_id})
+    return {"ok": True, "approval_status": payload.status}
+
+
+class CommentInput(BaseModel):
+    text: str
+
+
+@api_router.get("/projects/{project_id}/comments")
+async def list_comments(project_id: str, user: User = Depends(get_current_user)):
+    return await db.comments.find({"project_id": project_id}, {"_id": 0}).sort("created_at", 1).to_list(500)
+
+
+@api_router.post("/projects/{project_id}/comments")
+async def add_comment(project_id: str, payload: CommentInput, user: User = Depends(get_current_user)):
+    doc = {"id": f"cmt_{uuid.uuid4().hex[:8]}", "project_id": project_id, "user_id": user.user_id,
+           "author": user.name, "text": payload.text, "kind": "comment", "created_at": iso(now_utc())}
+    await db.comments.insert_one(dict(doc))
     return doc
 
 

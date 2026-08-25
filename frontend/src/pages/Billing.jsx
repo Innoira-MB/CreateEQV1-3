@@ -92,7 +92,7 @@ export default function Billing() {
           <div key={a.id} data-testid={`addon-${a.id}`} className="rounded-2xl border border-slate-200 bg-white p-5">
             <p className="font-semibold text-sm text-slate-900">{a.name}</p>
             <p className="mt-1 text-2xl font-display font-bold text-slate-900">${a.price}<span className="text-xs font-medium text-slate-400">{a.unit}</span></p>
-            <button onClick={() => toast.info("Add-ons activate at checkout (coming soon)")} className="mt-3 w-full rounded-full border border-[#B7C2FF] px-4 py-2 text-xs font-semibold text-[#2962FF] hover:bg-[#F7F8FF]">Add</button>
+            <button data-testid={`addon-buy-${a.id}`} onClick={async () => { try { await api.post("/billing/addons/purchase", { addon_id: a.id }); toast.success(`${a.name} added`); await load(); await refresh(); } catch (e) { toast.error(e?.response?.data?.detail?.message || "Could not add"); } }} className="mt-3 w-full rounded-full border border-[#B7C2FF] px-4 py-2 text-xs font-semibold text-[#2962FF] hover:bg-[#F7F8FF]">Add</button>
           </div>
         ))}
       </div>
